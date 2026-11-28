@@ -3,41 +3,223 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PRODUCCION — LIVE SESSION PERRO NEGRO</title>
+  <title>PRODUCCION — LIVE SESSIONS</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- React & ReactDOM -->
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
   <!-- Babel for JSX -->
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js"></script>
   <!-- SheetJS for Excel Import/Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <!-- Firebase SDK (Compat version for single HTML CDN) -->
+  <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
   <style>
-    body {
-      background-color: #0f0f0f;
-      color: #f1f1f1;
+    :root {
+      --void: #ece8df;
+      --ink: #0d0d0e;
+      --signal: #ff4d1a;
+      --acid: #c8ff2e;
+      --done: #00a878;
     }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      max-width: 100vw;
+      overflow-x: clip;
+    }
+
+    body {
+      background-color: var(--void);
+      background-image: radial-gradient(rgba(13, 13, 14, 0.14) 1px, transparent 1px);
+      background-size: 18px 18px;
+      color: var(--ink);
+      padding-bottom: 104px;
+    }
+
+    .kinetic-title {
+      letter-spacing: -0.04em;
+      line-height: 1.02;
+    }
+
+    /* Animación vanguardista tipo Obturador / Mask Reveal en blanco y negro */
+    @keyframes shutterReveal {
+      0% {
+        clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+        opacity: 0.3;
+      }
+      50% {
+        clip-path: polygon(0 0, 60% 0, 40% 100%, 0 100%);
+        opacity: 0.8;
+      }
+      100% {
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+        opacity: 1;
+      }
+    }
+
+    .animate-shutter {
+      animation: shutterReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Animación al editar y guardar el llamado */
+    @keyframes callUpdateFlash {
+      0% {
+        clip-path: inset(0 100% 0 0);
+        transform: translateX(-14px);
+        opacity: 0.25;
+      }
+      45% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(4px);
+        opacity: 1;
+      }
+      100% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    .animate-call-update {
+      animation: callUpdateFlash 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    /* Bienvenida de primera vez: telón cinemático + grilla + revelado tipográfico */
+    @keyframes welcomeCurtainOut {
+      0% {
+        clip-path: inset(0% 0% 0% 0%);
+      }
+      68% {
+        clip-path: inset(0% 0% 0% 0%);
+      }
+      100% {
+        clip-path: inset(0% 0% 100% 0%);
+      }
+    }
+
+    @keyframes welcomeScanline {
+      0% {
+        transform: translateY(-10%);
+        opacity: 0;
+      }
+      20% {
+        opacity: 0.9;
+      }
+      85% {
+        opacity: 0.9;
+      }
+      100% {
+        transform: translateY(105vh);
+        opacity: 0;
+      }
+    }
+
+    @keyframes welcomeWordRise {
+      0% {
+        transform: translateY(36px) skewY(3deg);
+        opacity: 0;
+      }
+      100% {
+        transform: translateY(0) skewY(0deg);
+        opacity: 1;
+      }
+    }
+
+    @keyframes welcomeRuleExpand {
+      0% {
+        transform: scaleX(0);
+      }
+      100% {
+        transform: scaleX(1);
+      }
+    }
+
+    .welcome-overlay {
+      background-color: #0d0d0e;
+      background-image:
+        linear-gradient(to right, rgba(236, 232, 223, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(236, 232, 223, 0.06) 1px, transparent 1px);
+      background-size: 36px 36px;
+      animation: welcomeCurtainOut 1650ms cubic-bezier(0.77, 0, 0.175, 1) forwards;
+    }
+
+    .welcome-scanline {
+      animation: welcomeScanline 1250ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .welcome-rise-1 {
+      animation: welcomeWordRise 540ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+    }
+
+    .welcome-rise-2 {
+      animation: welcomeWordRise 560ms cubic-bezier(0.16, 1, 0.3, 1) 210ms both;
+    }
+
+    .welcome-rule {
+      transform-origin: left center;
+      animation: welcomeRuleExpand 620ms cubic-bezier(0.22, 1, 0.36, 1) 340ms both;
+    }
+
+    .stream-row {
+      position: relative;
+      border-bottom: 1px solid rgba(13, 13, 14, 0.22);
+      transition: background-color 0.14s steps(2, jump-none);
+    }
+
+    .stream-row:hover {
+      background-color: rgba(255, 77, 26, 0.08);
+    }
+
+    .stream-row::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0px;
+      background-color: var(--signal);
+      transition: width 0.12s steps(2, jump-none);
+    }
+
+    .stream-row:hover::before {
+      width: 5px;
+    }
+
+    .floating-dock {
+      backdrop-filter: blur(14px);
+      background-color: rgba(13, 13, 14, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+
     .mobile-frame {
+      width: 100%;
       max-width: 412px;
-      height: 840px;
-      border: 12px solid #272727;
+      height: min(820px, calc(100vh - 150px));
+      min-height: 460px;
+      border: 10px solid #0d0d0e;
       border-radius: 36px;
       overflow-y: auto;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+      overflow-x: hidden;
+      background-color: var(--void);
+      background-image: radial-gradient(rgba(13, 13, 14, 0.14) 1px, transparent 1px);
+      background-size: 18px 18px;
+      box-shadow: 0 24px 50px rgba(13, 13, 14, 0.32);
     }
   </style>
 </head>
-<body class="min-h-screen font-sans antialiased">
+<body class="min-h-screen font-sans antialiased selection:bg-[#c8ff2e] selection:text-[#0d0d0e]">
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect } = React;
+    const { useState, useEffect, useCallback } = React;
 
-    // Configuración oficial de tu proyecto Firebase produccion-live
     const firebaseConfig = {
       apiKey: "AIzaSyAwtqNketdR9o9RIr3Wpe3m1ytL5KjYTlQ",
       authDomain: "produccion-live.firebaseapp.com",
@@ -47,141 +229,636 @@
       appId: "1:519037642025:web:efb9fa8b01bda8e3544338"
     };
 
-    // Inicializar Firebase
     if (!firebase.apps.length) {
       firebase.initializeApp(firebaseConfig);
     }
     const db = firebase.firestore();
 
+    const WELCOME_STORAGE_KEY = 'live_session_first_visit_seen_v1';
+
+    const shouldShowFirstVisitWelcome = () => {
+      try {
+        return !window.localStorage.getItem(WELCOME_STORAGE_KEY);
+      } catch (_) {
+        return false;
+      }
+    };
+
+    const markFirstVisitWelcomeSeen = () => {
+      try {
+        window.localStorage.setItem(WELCOME_STORAGE_KEY, '1');
+      } catch (_) {}
+    };
+
+    const detectInitialViewMode = () => {
+      if (typeof window === 'undefined') return 'desktop';
+      const ua = navigator.userAgent || '';
+      const isMobileUA = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+      const isNarrowViewport = window.innerWidth < 768;
+      return (isMobileUA || isNarrowViewport) ? 'mobile' : 'desktop';
+    };
+
+    const INITIAL_LOCATIONS = [
+      { id: 'loc-1', label: 'Perro Negro Roma', icon: '📍', address: '' },
+      { id: 'loc-2', label: 'Rental Tacubaya', icon: '📍', address: '' },
+      { id: 'loc-3', label: 'Estudio Valle de Cortés', icon: '📍', address: '' },
+      { id: 'loc-4', label: 'Casa Vrutz (1 PM)', icon: '📍', address: '' }
+    ];
+
+    const INITIAL_CATEGORIES = [
+      { id: 'cat-1', name: 'Pre-producción / Prep' },
+      { id: 'cat-2', name: 'Traslado / Logística' },
+      { id: 'cat-3', name: 'Locación / Arte / Set' },
+      { id: 'cat-4', name: 'Cámara / Foto / BTS' },
+      { id: 'cat-5', name: 'Iluminación / Sonido' },
+      { id: 'cat-6', name: 'Rodaje / Grabación' },
+      { id: 'cat-7', name: 'Cierre / Wrap' }
+    ];
+
+    const byId = (a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+    const todayLocal = () => new Date().toLocaleDateString('en-CA');
+
+    const hasRealAddress = (loc) => Boolean(loc && typeof loc.address === 'string' && loc.address.trim().length > 0);
+
+    const getMapsUrl = (address) =>
+      `https://maps.google.com/?q=${encodeURIComponent(address.trim())}`;
+
+    const getUberUrl = (address) =>
+      `https://m.uber.com/ul/?action=setPickup&dropoff[formatted_address]=${encodeURIComponent(address.trim())}`;
+
     const INITIAL_ITEMS = [
-      { id: '1', text: 'Recoger equipos en Rental (Metro Tacubaya)', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
-      { id: '2', text: 'Revisar 2 varas de luz en rental', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
-      { id: '3', text: 'Revisar 1 trípode de luz en rental', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
-      { id: '4', text: 'Revisar Cámara 360 + accesorios', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
-      { id: '5', text: 'Trasladar equipo a Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Transporte' },
-      { id: '6', text: 'Cargar baterías de luces y cámara 360', status: 'POR_HACER', prio: 2, dept: 'Viernes', acq: 'Estudio' },
-      { id: '7', text: 'Llegada a Estudio Valle de Cortés para cargar todo', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Estudio' },
-      { id: '8', text: '4:00 PM: Llegada a Pizzas del Perro Negro (Roma Norte)', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Locación' },
-      { id: 9, text: 'Montaje de 2 varas de luz + trípode', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
-      { id: 10, text: 'Setup y posición de Cámara 360', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
-      { id: 11, text: 'Preparar cámara personal para fotos Backstage (BTS)', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Personal' },
-      { id: 12, text: '5:00 PM: Inicio de grabación Live Session', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Rodaje' },
-      { id: 13, text: 'Operación y asistencia de luces en vivo', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
-      { id: 14, text: 'Embalaje total post-grabar y regreso a Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Transporte' },
-      { id: 15, text: 'Recoger equipo en Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Estudio' },
-      { id: 16, text: 'Regresar equipos a Rental en Metro Tacubaya', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Rental' }
+      { id: '1', text: 'Recoger equipos en Rental (Metro Tacubaya)', status: 'POR_HACER', prio: 1, dept: 'Pre-producción / Prep', acq: 'Rental' },
+      { id: '2', text: 'Revisar 2 varas de luz en rental', status: 'POR_HACER', prio: 1, dept: 'Iluminación / Sonido', acq: 'Rental' },
+      { id: '3', text: 'Revisar 1 trípode de luz en rental', status: 'POR_HACER', prio: 1, dept: 'Iluminación / Sonido', acq: 'Rental' },
+      { id: '4', text: 'Revisar Cámara 360 + accesorios', status: 'POR_HACER', prio: 1, dept: 'Cámara / Foto / BTS', acq: 'Rental' },
+      { id: '5', text: 'Trasladar equipo a Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Traslado / Logística', acq: 'Transporte' },
+      { id: '6', text: 'Cargar baterías de luces y cámara 360', status: 'POR_HACER', prio: 2, dept: 'Pre-producción / Prep', acq: 'Estudio' },
+      { id: '7', text: '1:00 PM: Llegada a Casa Vrutz para buscar las cosas', status: 'POR_HACER', prio: 1, dept: 'Traslado / Logística', acq: 'Logística' },
+      { id: '8', text: '4:00 PM: Llegada a Pizzas del Perro Negro (Roma Norte)', status: 'POR_HACER', prio: 1, dept: 'Locación / Arte / Set', acq: 'Locación' },
+      { id: '9', text: 'Montaje de 2 varas de luz + trípode', status: 'POR_HACER', prio: 2, dept: 'Iluminación / Sonido', acq: 'Producción' },
+      { id: '10', text: 'Setup y posición de Cámara 360', status: 'POR_HACER', prio: 2, dept: 'Cámara / Foto / BTS', acq: 'Producción' },
+      { id: '11', text: 'Preparar cámara personal para fotos Backstage (BTS)', status: 'POR_HACER', prio: 2, dept: 'Cámara / Foto / BTS', acq: 'Personal' },
+      { id: '12', text: '5:00 PM: Inicio de grabación Live Session', status: 'POR_HACER', prio: 1, dept: 'Rodaje / Grabación', acq: 'Rodaje' },
+      { id: '13', text: 'Operación y asistencia de luces en vivo', status: 'POR_HACER', prio: 2, dept: 'Iluminación / Sonido', acq: 'Producción' },
+      { id: '14', text: 'Embalaje total post-grabar y regreso a Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Cierre / Wrap', acq: 'Transporte' },
+      { id: '15', text: 'Recoger equipo en Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Cierre / Wrap', acq: 'Estudio' },
+      { id: '16', text: 'Regresar equipos a Rental en Metro Tacubaya', status: 'POR_HACER', prio: 1, dept: 'Cierre / Wrap', acq: 'Rental' }
     ];
 
     const INITIAL_LOAD_ITEMS = [
-      { id: '101', text: '2 Varas de luz (Light sticks)', cat: 'Rental Tacubaya', loaded: false },
-      { id: '102', text: '1 Trípode de luz', cat: 'Rental Tacubaya', loaded: false },
-      { id: '103', text: '1 Cámara 360 + memorias + montajes', cat: 'Rental Tacubaya', loaded: false },
-      { id: '104', text: 'Cámara personal BTS + Lentes', cat: 'Equipo Guille', loaded: false },
-      { id: '105', text: 'Baterías extra + Tarjetas SD', cat: 'Equipo Guille', loaded: false },
-      { id: '106', text: 'Cargadores y cables de luces/cámara', cat: 'General', loaded: false }
+      { id: '101', text: '2 Varas de luz (Light sticks)', cat: 'Iluminación / Sonido', loaded: false },
+      { id: '102', text: '1 Trípode de luz', cat: 'Iluminación / Sonido', loaded: false },
+      { id: '103', text: '1 Cámara 360 + memorias + montajes', cat: 'Cámara / Foto / BTS', loaded: false },
+      { id: '104', text: 'Cámara personal BTS + Lentes', cat: 'Cámara / Foto / BTS', loaded: false },
+      { id: '105', text: 'Baterías extra + Tarjetas SD', cat: 'Pre-producción / Prep', loaded: false },
+      { id: '106', text: 'Cargadores y cables de luces/cámara', cat: 'Pre-producción / Prep', loaded: false }
     ];
 
+    const DEFAULT_CALL_INFO = {
+      callName: 'Live Sessions',
+      callSubtitle: '1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session',
+      callDate: 'Sábado',
+      mainLocation: 'Pizzas del Perro Negro (Roma Norte), CDMX',
+      notes: 'Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS.'
+    };
+
+    function FirstVisitWelcome({ callName, callSubtitle, viewMode, onFinish }) {
+      useEffect(() => {
+        markFirstVisitWelcomeSeen();
+        const timer = setTimeout(() => {
+          onFinish();
+        }, 1650);
+        return () => clearTimeout(timer);
+      }, [onFinish]);
+
+      const displayCallName = (callName || 'Live Sessions').trim();
+
+      return (
+        <div
+          onClick={onFinish}
+          className="fixed inset-0 z-50 welcome-overlay text-[#ece8df] flex flex-col justify-between p-6 sm:p-12 select-none cursor-pointer overflow-hidden"
+        >
+          <div className="welcome-scanline pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c8ff2e] to-transparent"></div>
+
+          <div className="flex items-center justify-between gap-4 font-mono text-[10px] sm:text-xs uppercase tracking-widest text-[#ece8df]/70">
+            <span className="welcome-rise-1">PRIMERA VEZ EN {viewMode === 'mobile' ? 'MÓVIL' : 'DESKTOP'}</span>
+            <span className="welcome-rise-1 text-[#c8ff2e]">SALTANDO PRÓXIMA VEZ ↗</span>
+          </div>
+
+          <div className="max-w-4xl my-auto space-y-4">
+            <p className="welcome-rise-1 font-mono text-xs sm:text-sm uppercase tracking-[0.28em] text-[#ff4d1a] font-black">
+              BIENVENIDO AL LLAMADO
+            </p>
+            <h2 className="welcome-rise-2 kinetic-title text-4xl sm:text-6xl md:text-7xl font-black uppercase text-[#ece8df] break-words">
+              {displayCallName}
+            </h2>
+            <div className="welcome-rule h-[2px] w-full max-w-md bg-[#ece8df]/35"></div>
+            <p className="welcome-rise-2 font-mono text-xs sm:text-sm text-[#ece8df]/80 max-w-2xl">
+              {callSubtitle || 'Cronograma en vivo, carga de equipo, locaciones y caja operativa listos para rodar.'}
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between font-mono text-[10px] sm:text-xs uppercase tracking-widest text-[#ece8df]/55">
+            <span>UNIDAD DE PRODUCCIÓN</span>
+            <span>TOCA PARA ENTRAR YA</span>
+          </div>
+        </div>
+      );
+    }
+
+    function StreamTaskLine({ indexNumber, item, categories, onUpdateField, onToggleStatus, onDeleteTask }) {
+      const [isEditing, setIsEditing] = useState(false);
+      const [localText, setLocalText] = useState(item.text);
+
+      useEffect(() => {
+        setLocalText(item.text);
+      }, [item.text]);
+
+      const handleSaveText = () => {
+        if (localText.trim() !== item.text) {
+          onUpdateField(item.id, 'text', localText.trim());
+        }
+        setIsEditing(false);
+      };
+
+      const isDone = item.status === 'HECHO';
+      const formattedIndex = String(indexNumber + 1).padStart(2, '0');
+      const availableCategories = categories.some(c => c.name === item.dept)
+        ? categories
+        : [{ id: `fallback-${item.dept}`, name: item.dept || 'General' }, ...categories];
+
+      return (
+        <div className="stream-row py-3.5 px-1.5 sm:px-4 flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
+          <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+            <span className="font-mono text-xs sm:text-sm font-black tracking-tighter text-zinc-500 pt-1 sm:pt-0 select-none shrink-0">
+              /{formattedIndex}
+            </span>
+
+            {isEditing ? (
+              <div className="flex-1 min-w-0 space-y-1">
+                <textarea
+                  rows={2}
+                  value={localText}
+                  onChange={(e) => setLocalText(e.target.value)}
+                  onBlur={handleSaveText}
+                  autoFocus
+                  className="bg-transparent text-sm sm:text-base font-bold tracking-tight focus:outline-none border-b-2 border-[#ff4d1a] w-full min-w-0 py-0.5 resize-none whitespace-pre-wrap break-words leading-snug text-[#0d0d0e]"
+                />
+                <span className="block font-mono text-[9px] text-zinc-500">Toca afuera para guardar</span>
+              </div>
+            ) : (
+              <p
+                onClick={() => onToggleStatus(item.id, item.status)}
+                className={`text-sm sm:text-base font-bold tracking-tight py-0.5 flex-1 min-w-0 whitespace-pre-wrap break-words leading-snug cursor-pointer select-none ${
+                  isDone ? 'line-through text-zinc-400' : 'text-[#0d0d0e]'
+                }`}
+                title="Toca para alternar Pendiente/Hecho"
+              >
+                {item.text}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pl-7 sm:pl-0 shrink-0">
+            <button
+              onClick={() => setIsEditing(!isEditing)}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-500 hover:text-[#0d0d0e] hover:bg-[#0d0d0e]/10 text-xs font-black transition-colors cursor-pointer"
+              title="Editar texto de la tarea"
+            >
+              ✏️
+            </button>
+
+            <select
+              value={item.dept}
+              onChange={(e) => onUpdateField(item.id, 'dept', e.target.value)}
+              className="bg-transparent hover:bg-[#0d0d0e] hover:text-[#c8ff2e] text-[#0d0d0e] border border-[#0d0d0e]/30 rounded-full px-3.5 py-1 text-[11px] font-black uppercase tracking-wider focus:outline-none cursor-pointer transition-colors"
+              title="Categoría de la tarea"
+            >
+              {availableCategories.map(cat => (
+                <option key={cat.id} value={cat.name}>{cat.name}</option>
+              ))}
+            </select>
+
+            <button
+              onClick={() => onToggleStatus(item.id, item.status)}
+              className={`rounded-full px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                isDone
+                  ? 'bg-[#00a878] text-white'
+                  : 'bg-[#0d0d0e] text-[#f5f2eb] hover:bg-[#ff4d1a]'
+              }`}
+            >
+              {isDone ? 'HECHO ✓' : 'PENDIENTE'}
+            </button>
+
+            <button
+              onClick={() => onDeleteTask(item.id)}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[#ff4d1a] text-xs font-black transition-colors cursor-pointer shrink-0"
+              title="Eliminar tarea"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    function EditableCategoryRow({ category, onSaveCategory, onDeleteCategory }) {
+      const [name, setName] = useState(category.name || '');
+
+      useEffect(() => {
+        setName(category.name || '');
+      }, [category.name]);
+
+      const persistChanges = () => {
+        const cleanName = name.trim();
+        if (cleanName && cleanName !== category.name) {
+          if (onSaveCategory(category.id, cleanName) === false) setName(category.name);
+        } else {
+          setName(category.name);
+        }
+      };
+
+      return (
+        <div className="py-3 px-1 sm:px-3 flex items-center justify-between gap-3 border-b border-[#0d0d0e]/15 min-w-0">
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={persistChanges}
+            placeholder="Nombre de categoría"
+            className="flex-1 min-w-0 bg-transparent border-b border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-sm font-black text-[#0d0d0e]"
+          />
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={persistChanges}
+              className="px-3.5 py-1.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              Guardar
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteCategory(category.id)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-white hover:bg-[#ff4d1a] text-xs font-black transition-colors cursor-pointer"
+              title="Borrar categoría"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    function EditableLocationRow({ loc, onSaveLocation, onDeleteLocation }) {
+      const [label, setLabel] = useState(loc.label || '');
+      const [address, setAddress] = useState(loc.address || '');
+
+      useEffect(() => {
+        setLabel(loc.label || '');
+        setAddress(loc.address || '');
+      }, [loc.label, loc.address]);
+
+      const persistChanges = () => {
+        const cleanLabel = label.trim() || 'Locación sin nombre';
+        const cleanAddress = address.trim();
+        if (cleanLabel !== loc.label || cleanAddress !== (loc.address || '')) {
+          onSaveLocation(loc.id, { label: cleanLabel, address: cleanAddress });
+        }
+      };
+
+      return (
+        <div className="py-3.5 px-1 sm:px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#0d0d0e]/15 min-w-0">
+          <div className="flex flex-col sm:flex-row gap-2.5 flex-1 min-w-0">
+            <input
+              type="text"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              onBlur={persistChanges}
+              placeholder="Nombre de locación"
+              className="sm:w-52 min-w-0 bg-transparent border-b border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-sm font-black text-[#0d0d0e]"
+            />
+            <textarea
+              rows={1}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onBlur={persistChanges}
+              placeholder="Escribe la dirección exacta aquí..."
+              className="flex-1 min-w-0 bg-transparent border-b border-dashed border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-sm font-semibold text-[#0d0d0e] resize-none whitespace-pre-wrap break-words"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={persistChanges}
+              className="px-3.5 py-1.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              Guardar
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteLocation(loc.id)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-white hover:bg-[#ff4d1a] text-xs font-black transition-colors cursor-pointer"
+              title="Borrar locación"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     function App() {
-      const [projectTitle, setProjectTitle] = useState('Live Session — Perro Negro Roma Norte (Llegada 4 PM / Grabación 5 PM)');
+      const [callInfo, setCallInfo] = useState(DEFAULT_CALL_INFO);
+      const [formDraft, setFormDraft] = useState(DEFAULT_CALL_INFO);
+      const [callAnimKey, setCallAnimKey] = useState(0);
+      const [savedFeedback, setSavedFeedback] = useState(false);
+
       const [items, setItems] = useState([]);
+      const [locations, setLocations] = useState([]);
+      const [categories, setCategories] = useState(INITIAL_CATEGORIES);
       const [loadItems, setLoadItems] = useState([]);
       const [reimbursements, setReimbursements] = useState([]);
       const [activeTab, setActiveTab] = useState('tareas');
       const [groupBy, setGroupBy] = useState('dept');
       const [statusFilter, setStatusFilter] = useState('ALL');
-      const [viewMode, setViewMode] = useState('desktop');
+      const [viewMode, setViewMode] = useState(detectInitialViewMode);
+      const [showWelcome, setShowWelcome] = useState(shouldShowFirstVisitWelcome);
       const [copiedNotice, setCopiedNotice] = useState('');
+      const [showNewTaskModal, setShowNewTaskModal] = useState(false);
+      const [newTaskText, setNewTaskText] = useState('');
+      const [newTaskCategory, setNewTaskCategory] = useState('Rodaje / Grabación');
+      const [quickNewCategoryName, setQuickNewCategoryName] = useState('');
+      const [showLocationsManager, setShowLocationsManager] = useState(false);
+      const [showCategoriesManager, setShowCategoriesManager] = useState(false);
+      const [newLocLabel, setNewLocLabel] = useState('');
+      const [newLocAddress, setNewLocAddress] = useState('');
+      const [newCatName, setNewCatName] = useState('');
+      const [syncError, setSyncError] = useState('');
+      const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+      const [editingReimb, setEditingReimb] = useState(null);
+      const closeWelcome = useCallback(() => setShowWelcome(false), []);
 
-      // Suscripciones en Tiempo Real con Firebase Firestore
+      const reportError = useCallback((action, error) => {
+        console.error(action, error);
+        setSyncError(`No se pudo ${action}. Revisa la conexión y recarga. (${error?.code || error?.message || 'error'})`);
+      }, []);
+      const guard = (promise, action) => promise.catch((error) => reportError(action, error));
+
       useEffect(() => {
-        // 1. Escuchar Configuración Global / Título / Hora de llamado
-        const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
-          if (doc.exists && doc.data().projectTitle) {
-            setProjectTitle(doc.data().projectTitle);
-          } else {
-            db.collection('settings').doc('callsheet').set({ projectTitle });
-          }
-        });
-
-        // 2. Escuchar Tareas en Tiempo Real
-        const unsubTasks = db.collection('tasks').onSnapshot(snapshot => {
-          if (snapshot.empty) {
-            INITIAL_ITEMS.forEach(item => db.collection('tasks').doc(String(item.id)).set(item));
-          } else {
-            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setItems(fetched);
-          }
-        });
-
-        // 3. Escuchar Carga de Equipos en Tiempo Real
-        const unsubLoad = db.collection('load_items').onSnapshot(snapshot => {
-          if (snapshot.empty) {
-            INITIAL_LOAD_ITEMS.forEach(item => db.collection('load_items').doc(String(item.id)).set(item));
-          } else {
-            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setLoadItems(fetched);
-          }
-        });
-
-        // 4. Escuchar Reembolsos en Tiempo Real
-        const unsubReimb = db.collection('reimbursements').onSnapshot(snapshot => {
-          const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          setReimbursements(fetched);
-        });
-
+        const update = () => setIsOnline(navigator.onLine);
+        window.addEventListener('online', update);
+        window.addEventListener('offline', update);
         return () => {
-          unsubConfig();
-          unsubTasks();
-          unsubLoad();
-          unsubReimb();
+          window.removeEventListener('online', update);
+          window.removeEventListener('offline', update);
         };
       }, []);
 
-      // Cambiar título / hora de llamado en tiempo real para todos
-      const handleTitleChange = (newTitle) => {
-        setProjectTitle(newTitle);
-        db.collection('settings').doc('callsheet').set({ projectTitle: newTitle }, { merge: true });
+      useEffect(() => {
+        const cleanTitle = (callInfo.callName || 'Live Sessions').trim();
+        document.title = `PRODUCCION — ${cleanTitle.toUpperCase()}`;
+      }, [callInfo.callName]);
+
+      useEffect(() => {
+        const fail = (what) => (error) => reportError(`leer ${what}`, error);
+        const seedFlags = db.collection('settings').doc('seed');
+        const checked = {};
+
+        // Los datos de ejemplo se insertan una sola vez; lo que borres ya no regresa.
+        const watch = (name, initial, setter, what) =>
+          db.collection(name).onSnapshot(snapshot => {
+            const fetched = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+            fetched.sort(byId);
+            setter(fetched);
+
+            if (checked[name] || snapshot.metadata.fromCache) return;
+            checked[name] = true;
+            db.runTransaction(async (tx) => {
+              const flags = await tx.get(seedFlags);
+              if (flags.exists && flags.data()[name]) return;
+              if (snapshot.empty) {
+                initial.forEach(row => tx.set(db.collection(name).doc(String(row.id)), row));
+              }
+              tx.set(seedFlags, { [name]: true }, { merge: true });
+            }).catch((error) => {
+              checked[name] = false;
+              reportError(`preparar ${what}`, error);
+            });
+          }, fail(what));
+
+        const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
+          if (doc.exists) {
+            const data = doc.data();
+            const rawName = typeof data.callName === 'string' && data.callName.trim()
+              ? data.callName.trim()
+              : DEFAULT_CALL_INFO.callName;
+            const merged = {
+              callName: rawName,
+              callSubtitle: typeof data.callSubtitle === 'string'
+                ? data.callSubtitle
+                : (typeof data.callSummary === 'string' ? data.callSummary : DEFAULT_CALL_INFO.callSubtitle),
+              callDate: typeof data.callDate === 'string' ? data.callDate : DEFAULT_CALL_INFO.callDate,
+              mainLocation: typeof data.mainLocation === 'string' ? data.mainLocation : DEFAULT_CALL_INFO.mainLocation,
+              notes: typeof data.notes === 'string' ? data.notes : DEFAULT_CALL_INFO.notes
+            };
+            setCallInfo(merged);
+            setFormDraft(merged);
+          } else if (!doc.metadata.fromCache) {
+            guard(db.collection('settings').doc('callsheet').set(DEFAULT_CALL_INFO, { merge: true }), 'crear la ficha');
+          }
+        }, fail('la ficha'));
+
+        const unsubs = [
+          unsubConfig,
+          watch('locations', INITIAL_LOCATIONS, setLocations, 'las locaciones'),
+          watch('categories', INITIAL_CATEGORIES, setCategories, 'las categorías'),
+          watch('tasks', INITIAL_ITEMS, setItems, 'las tareas'),
+          watch('load_items', INITIAL_LOAD_ITEMS, setLoadItems, 'la carga'),
+          db.collection('reimbursements').onSnapshot(snapshot => {
+            const fetched = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+            fetched.sort(byId);
+            setReimbursements(fetched);
+          }, fail('los reembolsos'))
+        ];
+
+        return () => unsubs.forEach(unsub => unsub());
+      }, []);
+
+      const handleSaveCallInfo = (e) => {
+        e.preventDefault();
+        const normalized = {
+          callName: (formDraft.callName || '').trim() || 'Live Sessions',
+          callSubtitle: (formDraft.callSubtitle || '').trim(),
+          callDate: (formDraft.callDate || '').trim(),
+          mainLocation: (formDraft.mainLocation || '').trim(),
+          notes: (formDraft.notes || '').trim()
+        };
+        setCallInfo(normalized);
+        setFormDraft(normalized);
+        setCallAnimKey((prev) => prev + 1);
+        guard(db.collection('settings').doc('callsheet').set(normalized, { merge: true }), 'guardar la ficha');
+        setSavedFeedback(true);
+        setTimeout(() => setSavedFeedback(false), 2400);
       };
 
-      // Cambiar estado de tarea en tiempo real
-      const updateItemStatus = (id, newStatus) => {
-        db.collection('tasks').doc(String(id)).update({ status: newStatus });
+      const ensureCategoryExists = (rawName) => {
+        const cleanName = String(rawName || '').trim();
+        if (!cleanName) return categories[0]?.name || 'General';
+        const existing = categories.find(c => c.name.toLowerCase() === cleanName.toLowerCase());
+        if (existing) return existing.name;
+        const id = `cat-${Date.now()}`;
+        guard(db.collection('categories').doc(id).set({ id, name: cleanName }, { merge: true }), 'crear la categoría');
+        return cleanName;
       };
 
-      // Cambiar checklist de equipos en tiempo real
-      const toggleLoadItem = (id, currentLoaded) => {
-        db.collection('load_items').doc(String(id)).update({ loaded: !currentLoaded });
+      const handleAddCategory = (e) => {
+        e.preventDefault();
+        const cleanName = newCatName.trim();
+        if (!cleanName) return;
+        ensureCategoryExists(cleanName);
+        setNewCatName('');
       };
 
-      // Agregar reembolso en tiempo real
-      const addReimbursement = (item, amount) => {
-        if (!item || !amount) return;
+      const handleSaveCategory = (id, name) => {
+        const previous = categories.find(c => c.id === id);
+        if (categories.some(c => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) {
+          window.alert('Ya existe una categoría con ese nombre.');
+          return false;
+        }
+        const batch = db.batch();
+        batch.set(db.collection('categories').doc(String(id)), { name }, { merge: true });
+        if (previous) {
+          items.filter(i => i.dept === previous.name)
+            .forEach(i => batch.update(db.collection('tasks').doc(String(i.id)), { dept: name }));
+          loadItems.filter(i => i.cat === previous.name)
+            .forEach(i => batch.update(db.collection('load_items').doc(String(i.id)), { cat: name }));
+        }
+        guard(batch.commit(), 'renombrar la categoría');
+        return true;
+      };
+
+      const handleDeleteCategory = (id) => {
+        guard(db.collection('categories').doc(String(id)).delete(), 'borrar la categoría');
+      };
+
+      const handleAddLocation = (e) => {
+        e.preventDefault();
+        if (!newLocLabel.trim()) return;
+        const id = `loc-${Date.now()}`;
+        guard(db.collection('locations').doc(id).set({
+          id,
+          label: newLocLabel.trim(),
+          icon: '📍',
+          address: newLocAddress.trim()
+        }, { merge: true }), 'agregar la locación');
+        setNewLocLabel('');
+        setNewLocAddress('');
+      };
+
+      const handleSaveLocation = (id, updates) => {
+        guard(db.collection('locations').doc(String(id)).set(updates, { merge: true }), 'guardar la locación');
+      };
+
+      const handleDeleteLocation = (id) => {
+        guard(db.collection('locations').doc(String(id)).delete(), 'borrar la locación');
+      };
+
+      const updateTaskField = (id, field, value) => {
+        guard(db.collection('tasks').doc(String(id)).set({ [field]: value }, { merge: true }), 'guardar la tarea');
+      };
+
+      const toggleTaskStatus = (id, currentStatus) => {
+        const nextStatus = currentStatus === 'HECHO' ? 'POR_HACER' : 'HECHO';
+        guard(db.collection('tasks').doc(String(id)).set({ status: nextStatus }, { merge: true }), 'actualizar la tarea');
+      };
+
+      const deleteTask = (id) => {
+        guard(db.collection('tasks').doc(String(id)).delete(), 'borrar la tarea');
+      };
+
+      const handleCreateTask = (e) => {
+        e.preventDefault();
+        if (!newTaskText.trim()) return;
+        const finalCategory = quickNewCategoryName.trim()
+          ? ensureCategoryExists(quickNewCategoryName)
+          : ensureCategoryExists(newTaskCategory || categories[0]?.name || 'General');
+
         const newId = String(Date.now());
-        db.collection('reimbursements').doc(newId).set({
+        const newTask = {
           id: newId,
-          item,
-          amount: parseFloat(amount),
-          paidBy: 'Guille',
-          status: 'PENDIENTE',
-          date: new Date().toISOString().split('T')[0]
-        });
+          text: newTaskText.trim(),
+          status: 'POR_HACER',
+          prio: 1,
+          dept: finalCategory,
+          acq: 'General'
+        };
+        guard(db.collection('tasks').doc(newId).set(newTask, { merge: true }), 'crear la tarea');
+        setNewTaskText('');
+        setQuickNewCategoryName('');
+        setShowNewTaskModal(false);
       };
 
-      // Cambiar estado de reembolso
+      const toggleLoadItem = (id, currentLoaded) => {
+        guard(db.collection('load_items').doc(String(id)).set({ loaded: !currentLoaded }, { merge: true }), 'actualizar la carga');
+      };
+
+      const addReimbursement = (item, amount, paidBy) => {
+        const value = parseFloat(amount);
+        if (!item.trim() || !(value > 0)) return;
+        const newId = String(Date.now());
+        guard(db.collection('reimbursements').doc(newId).set({
+          id: newId,
+          item: item.trim(),
+          amount: value,
+          paidBy: paidBy.trim() || 'Guille',
+          status: 'PENDIENTE',
+          date: todayLocal()
+        }, { merge: true }), 'agregar el gasto');
+      };
+
+      const saveReimbursement = (e) => {
+        e.preventDefault();
+        const value = parseFloat(editingReimb.amount);
+        if (!editingReimb.item.trim() || !(value > 0)) return;
+        guard(db.collection('reimbursements').doc(String(editingReimb.id)).update({
+          item: editingReimb.item.trim(),
+          amount: value,
+          paidBy: editingReimb.paidBy.trim() || 'Guille'
+        }), 'guardar el gasto');
+        setEditingReimb(null);
+      };
+
+      const deleteReimbursement = (r) => {
+        if (!window.confirm(`¿Borrar el gasto "${r.item}"?`)) return;
+        guard(db.collection('reimbursements').doc(String(r.id)).delete(), 'borrar el gasto');
+      };
+
       const toggleReimbStatus = (id, currentStatus) => {
         const nextStatus = currentStatus === 'PENDIENTE' ? 'PAGADO' : 'PENDIENTE';
-        db.collection('reimbursements').doc(String(id)).update({ status: nextStatus });
+        guard(db.collection('reimbursements').doc(String(id)).set({ status: nextStatus }, { merge: true }), 'actualizar el gasto');
       };
 
-      const totalReimbursement = reimbursements.reduce((sum, r) => r.status === 'PENDIENTE' ? sum + r.amount : sum, 0);
+      const totalReimbursement = reimbursements.reduce((sum, r) => r.status === 'PENDIENTE' ? sum + (Number(r.amount) || 0) : sum, 0);
       const loadedCount = loadItems.filter(i => i.loaded).length;
       const loadPercentage = loadItems.length ? Math.round((loadedCount / loadItems.length) * 100) : 0;
+      const doneTasksCount = items.filter(i => i.status === 'HECHO').length;
+
+      const nextPendingTask = items.find(i => i.status === 'POR_HACER');
 
       const getReportOption1 = () => {
-        let text = `1. CRONOGRAMA EN TIEMPO REAL - ${projectTitle}\n\n`;
-        const categories = [...new Set(items.map(i => i.dept))];
-        categories.forEach(cat => {
-          text += `**FASE: ${cat.toUpperCase()}**\n`;
+        let text = `CRONOGRAMA EN TIEMPO REAL — ${callInfo.callName}\n`;
+        if (callInfo.callSubtitle) text += `${callInfo.callSubtitle}\n`;
+        if (callInfo.callDate || callInfo.mainLocation) {
+          text += `${[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}\n`;
+        }
+        if (callInfo.notes) text += `Notas: ${callInfo.notes}\n`;
+        text += `\n`;
+
+        const groupKeys = [...new Set(items.map(i => i.dept))];
+        groupKeys.forEach(cat => {
+          text += `*CATEGORÍA: ${String(cat).toUpperCase()}*\n`;
           items.filter(i => i.dept === cat).forEach(i => {
             const isDone = i.status === 'HECHO';
             text += `${isDone ? '~' + i.text + '~' : '[ ] ' + i.text}\n`;
@@ -191,31 +868,23 @@
         return text;
       };
 
-      const getReportOption2 = () => {
-        let text = `2. CHECKLIST DE EQUIPOS - ${projectTitle}\n\n`;
-        loadItems.forEach(i => {
-          text += `- [${i.loaded ? '✓' : ' '}] ${i.text} (${i.cat})\n`;
-        });
-        return text;
-      };
-
       const copyToClipboard = (text, typeName) => {
         navigator.clipboard.writeText(text).then(() => {
           setCopiedNotice(typeName);
           setTimeout(() => setCopiedNotice(''), 3000);
-        });
+        }).catch(() => window.alert('No se pudo copiar. Permite el acceso al portapapeles e intenta de nuevo.'));
       };
 
       const exportToExcel = () => {
         const wb = XLSX.utils.book_new();
-        const wsKanban = XLSX.utils.json_to_sheet(items.map(i => ({ ID: i.id, Tarea: i.text, Estado: i.status, Fase: i.dept, Tipo: i.acq })));
+        const wsKanban = XLSX.utils.json_to_sheet(items.map(i => ({ ID: i.id, Tarea: i.text, Estado: i.status, Categoria: i.dept, Tipo: i.acq })));
         const wsCarga = XLSX.utils.json_to_sheet(loadItems.map(l => ({ Ítem: l.text, Categoria: l.cat, Listo: l.loaded ? 'SÍ' : 'NO' })));
         const wsReimb = XLSX.utils.json_to_sheet(reimbursements.map(r => ({ Ítem: r.item, Monto: r.amount, PagadoPor: r.paidBy, Estado: r.status, Fecha: r.date })));
         
         XLSX.utils.book_append_sheet(wb, wsKanban, "Plan de Produccion");
         XLSX.utils.book_append_sheet(wb, wsCarga, "Equipos Carga");
-        XLSX.utils.book_append_sheet(wb, wsReimb, "Gastos Guille");
-        XLSX.writeFile(wb, "LiveSession_PerroNegro.xlsx");
+        XLSX.utils.book_append_sheet(wb, wsReimb, "Gastos");
+        XLSX.writeFile(wb, `${(callInfo.callName || 'Live_Sessions').replace(/\s+/g, '_')}.xlsx`);
       };
 
       const getFilteredItems = () => {
@@ -234,7 +903,7 @@
         const groups = {};
         filteredList.forEach(item => {
           let key = 'Sin clasificar';
-          if (groupBy === 'dept') key = `Fase: ${item.dept}`;
+          if (groupBy === 'dept') key = `${item.dept}`;
           else if (groupBy === 'prio') key = `Prioridad ${item.prio}`;
           else if (groupBy === 'acq') key = `Vía: ${item.acq}`;
 
@@ -247,247 +916,801 @@
       const grouped = getGroupedItems();
 
       return (
-        <div className="flex flex-col min-h-screen bg-[#0f0f0f] text-slate-100 font-sans">
-          {/* Header con Estado en Vivo */}
-          <header className="bg-[#1f1f1f] border-b border-[#3f3f3f] px-6 py-4">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-red-600 text-white font-extrabold flex items-center justify-center text-xl shadow-lg border-2 border-white">
-                  🎸
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-xl font-black tracking-wider text-white uppercase">PRODUCCION AUDIOVISUAL</h1>
-                    <span className="bg-emerald-500 text-black text-[10px] font-extrabold px-2 py-0.5 rounded flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-black animate-pulse"></span> LIVE SYNC
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={projectTitle}
-                    onChange={(e) => handleTitleChange(e.target.value)}
-                    className="bg-transparent text-sm font-semibold text-red-400 focus:outline-none border-b border-dashed border-red-500/50 hover:border-red-500 w-full max-w-xl transition-colors mt-0.5"
-                    title="Haz clic para modificar la hora del llamado o el título en tiempo real para todos"
-                  />
-                </div>
-              </div>
+        <div className="min-h-screen w-full max-w-full overflow-x-clip">
+          {showWelcome && (
+            <FirstVisitWelcome
+              callName={callInfo.callName}
+              callSubtitle={callInfo.callSubtitle}
+              viewMode={viewMode}
+              onFinish={closeWelcome}
+            />
+          )}
 
-              <div className="flex items-center gap-3">
-                <button onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')} className="px-3.5 py-1.5 bg-[#272727] hover:bg-[#383838] border border-[#3f3f3f] rounded-full text-xs font-semibold text-slate-200 transition-colors">
-                  📱 {viewMode === 'desktop' ? 'Vista Móvil' : 'Vista Desktop'}
-                </button>
-                <button onClick={exportToExcel} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-full text-xs font-bold text-white transition-colors flex items-center gap-1.5">
-                  <span>📊</span> Exportar a Excel
-                </button>
-              </div>
+          {(syncError || !isOnline) && (
+            <div role="alert" className="sticky top-0 z-40 bg-[#ff4d1a] text-white px-4 py-2 text-xs font-black flex items-center justify-center gap-3">
+              <span>{!isOnline ? 'SIN CONEXIÓN: los cambios aún no llegan al equipo. No cierres la página.' : syncError}</span>
+              {isOnline && (
+                <button type="button" onClick={() => setSyncError('')} className="underline cursor-pointer">Cerrar</button>
+              )}
             </div>
-          </header>
+          )}
 
-          {/* Navegación por Pestañas */}
-          <div className="bg-[#0f0f0f] border-b border-[#272727] px-6 py-2 sticky top-0 z-10 backdrop-blur-md bg-opacity-90">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-              <div className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
-                <button onClick={() => setActiveTab('tareas')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'tareas' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
-                  📋 Cronograma & Tareas
-                </button>
-                <button onClick={() => setActiveTab('carga')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'carga' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
-                  📦 Carga & Equipos ({loadedCount}/{loadItems.length})
-                </button>
-                <button onClick={() => setActiveTab('reportes')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'reportes' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
-                  📄 Menú Reportes
-                </button>
-                <button onClick={() => setActiveTab('reembolsos')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'reembolsos' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
-                  💳 Reembolsos (${totalReimbursement.toFixed(2)})
-                </button>
-              </div>
+          <main className={`max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-5 sm:pt-6 min-w-0 ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
+            <div className={viewMode === 'mobile' ? 'mobile-frame p-3.5 sm:p-4 animate-shutter' : 'w-full min-w-0 animate-shutter'}>
 
-              {activeTab === 'tareas' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
-                    <span className="text-[11px] text-slate-400 px-2 font-semibold">Estado:</span>
-                    <button onClick={() => setStatusFilter('ALL')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'ALL' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>Todos</button>
-                    <button onClick={() => setStatusFilter('POR_HACER')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'POR_HACER' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>⭕ Pendientes</button>
-                    <button onClick={() => setStatusFilter('HECHO')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'HECHO' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>✅ Hecho</button>
+              <header className="pb-5 sm:pb-6 border-b-2 border-[#0d0d0e] min-w-0">
+                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 min-w-0">
+                  <div key={callAnimKey} className="min-w-0 flex-1 animate-call-update">
+                    <div className="inline-flex items-center gap-2 bg-[#c8ff2e] text-[#0d0d0e] px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-widest mb-3 max-w-full">
+                      <span className="w-2 h-2 rounded-full bg-[#ff4d1a] animate-ping shrink-0"></span>
+                      <span className="truncate">LIVE TELEMETRY • {doneTasksCount}/{items.length} COMPLETADAS</span>
+                    </div>
+                    <h1 className="kinetic-title text-3xl sm:text-5xl lg:text-6xl font-black uppercase text-[#0d0d0e] break-words">
+                      {callInfo.callName || 'Live Sessions'}
+                    </h1>
+                    {callInfo.callSubtitle && (
+                      <p className="mt-2 text-xs sm:text-sm font-bold text-[#0d0d0e]/85 whitespace-pre-wrap break-words leading-relaxed">
+                        {callInfo.callSubtitle}
+                      </p>
+                    )}
+                    {(callInfo.callDate || callInfo.mainLocation) && (
+                      <p className="mt-1 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-600 break-words">
+                        {[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
-                    <span className="text-[11px] text-slate-400 px-2 font-semibold">Agrupar:</span>
-                    <button onClick={() => setGroupBy('dept')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'dept' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>📅 Día/Fase</button>
-                    <button onClick={() => setGroupBy('prio')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'prio' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>⚡ Prioridad</button>
-                    <button onClick={() => setGroupBy('alpha')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'alpha' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>🔤 A-Z</button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => setActiveTab('llamado')}
+                      className={`px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                        activeTab === 'llamado' ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
+                      }`}
+                    >
+                      Configurar Llamado
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowLocationsManager(!showLocationsManager);
+                        if (!showLocationsManager) setShowCategoriesManager(false);
+                      }}
+                      className={`px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                        showLocationsManager ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
+                      }`}
+                    >
+                      {showLocationsManager ? 'Cerrar Locaciones' : 'Locaciones'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowCategoriesManager(!showCategoriesManager);
+                        if (!showCategoriesManager) setShowLocationsManager(false);
+                      }}
+                      className={`px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                        showCategoriesManager ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
+                      }`}
+                    >
+                      {showCategoriesManager ? 'Cerrar Categorías' : 'Categorías'}
+                    </button>
+                    <button
+                      onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')}
+                      className="px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider hover:bg-[#0d0d0e] hover:text-[#ece8df] transition-colors cursor-pointer"
+                    >
+                      {viewMode === 'desktop' ? 'Vista Móvil' : 'Vista Desktop'}
+                    </button>
+                    <button
+                      onClick={exportToExcel}
+                      className="px-3.5 sm:px-4 py-2 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[11px] sm:text-xs font-black uppercase tracking-wider hover:bg-[#ff4d1a] hover:text-white transition-colors cursor-pointer"
+                    >
+                      ↓ XLSX
+                    </button>
+                  </div>
+                </div>
+
+                {/* Pills de locaciones blindadas */}
+                <div className="mt-4 flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="font-mono text-[10px] font-black uppercase tracking-widest text-zinc-500 mr-1">
+                    LOCACIONES →
+                  </span>
+                  {locations.map((loc) => {
+                    const ready = hasRealAddress(loc);
+                    return (
+                      <div
+                        key={loc.id}
+                        className={`inline-flex items-center rounded-full border overflow-hidden text-xs max-w-full ${
+                          ready ? 'border-[#0d0d0e]/35 bg-[#ece8df]/80' : 'border-[#ff4d1a]/40 bg-[#ff4d1a]/10'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!ready) {
+                              setShowLocationsManager(true);
+                              return;
+                            }
+                            window.open(getMapsUrl(loc.address), '_blank', 'noopener,noreferrer');
+                          }}
+                          className={`px-3 py-1.5 font-bold text-[#0d0d0e] flex items-center gap-1 min-w-0 ${
+                            ready ? 'hover:bg-[#c8ff2e] cursor-pointer' : 'cursor-pointer hover:bg-[#ff4d1a]/20'
+                          }`}
+                          title={ready ? `Maps: ${loc.address}` : 'Toca para agregar la dirección'}
+                        >
+                          <span className="shrink-0">{loc.icon || '📍'}</span>
+                          <span className="truncate">{loc.label}</span>
+                        </button>
+
+                        {ready ? (
+                          <button
+                            type="button"
+                            onClick={() => window.open(getUberUrl(loc.address), '_blank', 'noopener,noreferrer')}
+                            className="px-2.5 py-1.5 font-mono text-[10px] font-black uppercase bg-[#0d0d0e] text-[#f5f2eb] hover:bg-[#ff4d1a] transition-colors shrink-0 cursor-pointer"
+                            title={`Uber hacia: ${loc.address}`}
+                          >
+                            UBER ↗
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setShowLocationsManager(true)}
+                            className="px-2.5 py-1.5 font-mono text-[9px] font-black uppercase bg-[#ff4d1a] text-white shrink-0 cursor-pointer"
+                            title="Haz clic para escribir la dirección exacta"
+                          >
+                            SIN DIRECCIÓN
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Panel editable de locaciones y direcciones */}
+                {showLocationsManager && (
+                  <div className="mt-5 p-3.5 sm:p-5 border-2 border-[#0d0d0e] bg-[#ece8df] min-w-0 animate-shutter">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#0d0d0e]/20 pb-2 mb-3">
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] break-words">
+                        // LOCACIONES Y DIRECCIONES (EN VIVO PARA TODOS)
+                      </span>
+                      <span className="font-mono text-[10px] text-zinc-600 shrink-0">
+                        {locations.length} locaciones
+                      </span>
+                    </div>
+
+                    <form onSubmit={handleAddLocation} className="flex flex-col sm:flex-row gap-2.5 pb-4 border-b border-[#0d0d0e]/20 min-w-0">
+                      <input
+                        type="text"
+                        required
+                        value={newLocLabel}
+                        onChange={(e) => setNewLocLabel(e.target.value)}
+                        placeholder="Nombre (ej. Perro Negro Roma)"
+                        className="sm:w-52 min-w-0 bg-transparent border-b border-[#0d0d0e] focus:border-[#ff4d1a] focus:outline-none py-1.5 text-sm font-bold text-[#0d0d0e]"
+                      />
+                      <input
+                        type="text"
+                        value={newLocAddress}
+                        onChange={(e) => setNewLocAddress(e.target.value)}
+                        placeholder="Dirección exacta (si la dejas vacía, pedirá completarla)"
+                        className="flex-1 min-w-0 bg-transparent border-b border-dashed border-[#0d0d0e] focus:border-[#ff4d1a] focus:outline-none py-1.5 text-sm font-semibold text-[#0d0d0e]"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+                      >
+                        + Agregar Locación
+                      </button>
+                    </form>
+
+                    <div className="min-w-0">
+                      {locations.map((loc) => (
+                        <EditableLocationRow
+                          key={loc.id}
+                          loc={loc}
+                          onSaveLocation={handleSaveLocation}
+                          onDeleteLocation={handleDeleteLocation}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Panel editable de categorías del llamado */}
+                {showCategoriesManager && (
+                  <div className="mt-5 p-3.5 sm:p-5 border-2 border-[#0d0d0e] bg-[#ece8df] min-w-0 animate-shutter">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#0d0d0e]/20 pb-2 mb-3">
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] break-words">
+                        // CATEGORÍAS DEL LLAMADO (EN VIVO PARA TODOS)
+                      </span>
+                      <span className="font-mono text-[10px] text-zinc-600 shrink-0">
+                        {categories.length} categorías
+                      </span>
+                    </div>
+
+                    <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row gap-2.5 pb-4 border-b border-[#0d0d0e]/20 min-w-0">
+                      <input
+                        type="text"
+                        required
+                        value={newCatName}
+                        onChange={(e) => setNewCatName(e.target.value)}
+                        placeholder="Nueva categoría (ej. Sábado, Audio, Arte, Traslado)"
+                        className="flex-1 min-w-0 bg-transparent border-b border-[#0d0d0e] focus:border-[#ff4d1a] focus:outline-none py-1.5 text-sm font-bold text-[#0d0d0e]"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+                      >
+                        + Agregar Categoría
+                      </button>
+                    </form>
+
+                    <div className="min-w-0">
+                      {categories.map((cat) => (
+                        <EditableCategoryRow
+                          key={cat.id}
+                          category={cat}
+                          onSaveCategory={handleSaveCategory}
+                          onDeleteCategory={handleDeleteCategory}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </header>
+
+              {/* Controles de flujo cuando está activa la vista de Tareas */}
+              {activeTab === 'tareas' && (
+                <div className="py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#0d0d0e]/15 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {['ALL', 'POR_HACER', 'HECHO'].map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => setStatusFilter(st)}
+                        className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                          statusFilter === st
+                            ? 'bg-[#ff4d1a] text-white'
+                            : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        {st === 'ALL' ? 'Todo' : st === 'POR_HACER' ? 'Pendiente' : 'Hecho'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        onClick={() => setGroupBy('dept')}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                          groupBy === 'dept' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        Categoría
+                      </button>
+                      <button
+                        onClick={() => setGroupBy('prio')}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                          groupBy === 'prio' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        Prio
+                      </button>
+                      <button
+                        onClick={() => setGroupBy('alpha')}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                          groupBy === 'alpha' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        A-Z
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        setNewTaskCategory(categories[0]?.name || 'General');
+                        setQuickNewCategoryName('');
+                        setShowNewTaskModal(true);
+                      }}
+                      className="px-4 py-1.5 rounded-full bg-[#c8ff2e] hover:bg-[#ff4d1a] hover:text-white text-[#0d0d0e] border border-[#0d0d0e] text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+                    >
+                      + Nueva Tarea
+                    </button>
                   </div>
                 </div>
               )}
-            </div>
-          </div>
 
-          {/* Área Principal */}
-          <main className={`flex-1 p-6 max-w-7xl mx-auto w-full ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
-            <div className={viewMode === 'mobile' ? 'mobile-frame bg-[#0f0f0f] p-4' : 'w-full'}>
+              {/* Modal de Nueva Tarea con selector y creación directa de categoría */}
+              {showNewTaskModal && (
+                <div className="fixed inset-0 bg-[#0d0d0e]/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+                  <form
+                    onSubmit={handleCreateTask}
+                    className="w-full max-w-md bg-[#ece8df] border-2 border-[#0d0d0e] p-6 rounded-3xl shadow-[12px_12px_0px_#ff4d1a] space-y-4 animate-shutter"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        // INSERTAR SECUENCIA
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewTaskModal(false)}
+                        className="font-mono text-xs font-black text-zinc-600 hover:text-[#0d0d0e] cursor-pointer"
+                      >
+                        [CERRAR]
+                      </button>
+                    </div>
 
-              {/* TAB 1: TAREAS EN TIEMPO REAL */}
+                    <textarea
+                      rows={2}
+                      required
+                      value={newTaskText}
+                      onChange={(e) => setNewTaskText(e.target.value)}
+                      placeholder="Ej. Checar varas de luz antes de salir..."
+                      className="w-full bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-base font-bold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
+                    />
+
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                          CATEGORÍA DEL LLAMADO
+                        </label>
+                        <select
+                          value={newTaskCategory}
+                          onChange={(e) => setNewTaskCategory(e.target.value)}
+                          className="w-full bg-[#ece8df] border border-[#0d0d0e] rounded-full px-4 py-2 text-xs font-black uppercase text-[#0d0d0e] focus:outline-none"
+                        >
+                          {categories.map(cat => (
+                            <option key={cat.id} value={cat.name}>{cat.name}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                          O CREAR CATEGORÍA NUEVA AL GUARDAR
+                        </label>
+                        <input
+                          type="text"
+                          value={quickNewCategoryName}
+                          onChange={(e) => setQuickNewCategoryName(e.target.value)}
+                          placeholder="Ej. Montaje Cámara 360 (opcional)"
+                          className="w-full bg-transparent border-b border-dashed border-[#0d0d0e] focus:border-[#ff4d1a] py-1.5 text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="w-full py-3 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white font-black text-xs uppercase tracking-widest transition-colors cursor-pointer"
+                    >
+                      GUARDAR EN LIVE SYNC
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* Vista 1: Cronograma / Tareas en flujo tipográfico */}
               {activeTab === 'tareas' && (
-                <div className="space-y-6">
-                  {Object.keys(grouped).map(groupTitle => (
-                    <div key={groupTitle} className="bg-[#1f1f1f] rounded-2xl p-5 border border-[#3f3f3f] shadow-lg">
-                      <div className="flex justify-between items-center mb-4 border-b border-[#3f3f3f] pb-3">
-                        <h2 className="text-base font-black text-red-400 tracking-wider uppercase flex items-center gap-2">
-                          <span>▶</span> {groupTitle}
+                <div className="mt-6 space-y-8 min-w-0 animate-shutter">
+                  
+                  {nextPendingTask && (
+                    <div className="p-4 rounded-3xl bg-[#0d0d0e] text-[#ece8df] border-2 border-[#0d0d0e] shadow-[6px_6px_0px_#ff4d1a] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="w-2 h-2 rounded-full bg-[#c8ff2e] animate-ping"></span>
+                          <span className="font-mono text-[10px] font-black uppercase tracking-widest text-[#c8ff2e]">
+                            PRÓXIMO MOVIMIENTO EN SET • {nextPendingTask.dept}
+                          </span>
+                        </div>
+                        <p className="text-base sm:text-lg font-black text-white whitespace-pre-wrap break-words leading-tight">
+                          {nextPendingTask.text}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => toggleTaskStatus(nextPendingTask.id, nextPendingTask.status)}
+                        className="px-4 py-2 rounded-full bg-[#c8ff2e] hover:bg-[#ff4d1a] text-[#0d0d0e] hover:text-white text-xs font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
+                      >
+                        MARCAR HECHO ✓
+                      </button>
+                    </div>
+                  )}
+
+                  {Object.keys(grouped).map((groupTitle) => (
+                    <section key={groupTitle} className="min-w-0">
+                      <div className="flex items-baseline justify-between gap-4 pb-2 border-b-2 border-[#0d0d0e]">
+                        <h2 className="kinetic-title text-2xl sm:text-4xl font-black uppercase text-[#0d0d0e] break-words">
+                          {groupTitle}
                         </h2>
-                        <span className="text-xs bg-[#272727] text-slate-200 px-3 py-1 rounded-full font-bold border border-[#3f3f3f]">
-                          {grouped[groupTitle].length} ítems
+                        <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] shrink-0">
+                          [{grouped[groupTitle].length}]
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {grouped[groupTitle].map(item => (
-                          <div key={item.id} className="bg-[#0f0f0f] border border-[#3f3f3f] p-4 rounded-xl flex flex-col justify-between hover:border-red-500 transition-all">
-                            <p className={`text-sm font-medium ${item.status === 'HECHO' ? 'line-through text-slate-500' : 'text-slate-100'}`}>
-                              {item.text}
-                            </p>
-                            <div className="mt-3 flex items-center justify-between text-xs pt-3 border-t border-[#272727]">
-                              <span className="bg-[#1f1f1f] border border-[#3f3f3f] px-2 py-0.5 rounded text-[10px] text-slate-400 font-bold">{item.acq}</span>
-                              <button
-                                onClick={() => updateItemStatus(item.id, item.status === 'HECHO' ? 'POR_HACER' : 'HECHO')}
-                                className={`px-3 py-1 rounded-lg text-xs font-bold border ${item.status === 'HECHO' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#1f1f1f] text-slate-300 border-[#3f3f3f]'}`}
-                              >
-                                {item.status === 'HECHO' ? '✅ HECHO' : '⭕ POR HACER'}
-                              </button>
-                            </div>
-                          </div>
+                      <div className="divide-y divide-[#0d0d0e]/15 min-w-0">
+                        {grouped[groupTitle].map((item, idx) => (
+                          <StreamTaskLine
+                            key={item.id}
+                            indexNumber={idx}
+                            item={item}
+                            categories={categories}
+                            onUpdateField={updateTaskField}
+                            onToggleStatus={toggleTaskStatus}
+                            onDeleteTask={deleteTask}
+                          />
                         ))}
                       </div>
-                    </div>
+                    </section>
                   ))}
                 </div>
               )}
 
-              {/* TAB 2: CHECKLIST DE CARGA DE EQUIPOS */}
+              {/* Vista 2: Carga & Equipos */}
               {activeTab === 'carga' && (
-                <div className="max-w-3xl mx-auto space-y-6">
-                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl shadow-xl">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">📦 Checklist de Equipos (Sincronizado Live)</h2>
-                        <p className="text-xs text-slate-400">Verifica cada ítem en set o transporte. Los cambios los ven todos al instante.</p>
-                      </div>
-                      <span className="text-3xl font-black text-red-400">{loadPercentage}%</span>
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0 animate-shutter">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
+                    <div>
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        INVENTARIO EN MOVIMIENTO
+                      </span>
+                      <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
+                        CARGA & EQUIPOS
+                      </h2>
                     </div>
-                    <div className="w-full bg-[#0f0f0f] h-3.5 rounded-full overflow-hidden border border-[#3f3f3f]">
-                      <div className="bg-red-600 h-full transition-all duration-500" style={{ width: `${loadPercentage}%` }}></div>
-                    </div>
+                    <span className="kinetic-title text-4xl sm:text-6xl font-black text-[#0d0d0e]">
+                      {loadPercentage}%
+                    </span>
                   </div>
 
-                  <div className="bg-[#1f1f1f] border border-[#3f3f3f] rounded-2xl divide-y divide-[#272727] overflow-hidden">
-                    {loadItems.map(item => (
-                      <div key={item.id} onClick={() => toggleLoadItem(item.id, item.loaded)} className={`p-4 flex items-center justify-between cursor-pointer transition-colors ${item.loaded ? 'bg-red-950/20' : 'hover:bg-[#272727]'}`}>
-                        <div className="flex items-center gap-3.5">
-                          <input type="checkbox" checked={item.loaded} readOnly className="w-5 h-5 accent-red-600 rounded cursor-pointer" />
-                          <div>
-                            <p className={`text-sm font-bold ${item.loaded ? 'line-through text-slate-500' : 'text-slate-100'}`}>{item.text}</p>
-                            <span className="text-[10px] text-slate-400 bg-[#0f0f0f] px-2 py-0.5 rounded border border-[#3f3f3f] mt-1 inline-block font-semibold">{item.cat}</span>
+                  <div className="w-full h-2.5 bg-[#0d0d0e]/15 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#ff4d1a] transition-all duration-300"
+                      style={{ width: `${loadPercentage}%` }}
+                    ></div>
+                  </div>
+
+                  <div className="divide-y divide-[#0d0d0e]/20 border-b border-[#0d0d0e]/20 min-w-0">
+                    {loadItems.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        onClick={() => toggleLoadItem(item.id, item.loaded)}
+                        className="py-4 px-2 sm:px-3 flex items-center justify-between gap-3 sm:gap-4 hover:bg-[#0d0d0e]/5 transition-colors cursor-pointer min-w-0 select-none"
+                      >
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                          <span className="font-mono text-xs font-black text-zinc-500 shrink-0">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0">
+                            <p
+                              className={`text-sm sm:text-base font-extrabold break-words ${
+                                item.loaded ? 'line-through text-zinc-400' : 'text-[#0d0d0e]'
+                              }`}
+                            >
+                              {item.text}
+                            </p>
+                            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#ff4d1a]">
+                              {item.cat}
+                            </span>
                           </div>
                         </div>
-                        <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${item.loaded ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-[#272727] text-slate-400 border border-[#3f3f3f]'}`}>{item.loaded ? '✓ EMPACADO' : 'PENDIENTE'}</span>
+
+                        <span
+                          className={`px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wider shrink-0 ${
+                            item.loaded
+                              ? 'bg-[#00a878] text-white'
+                              : 'bg-[#0d0d0e] text-[#c8ff2e]'
+                          }`}
+                        >
+                          {item.loaded ? 'EMPACADO ✓' : 'CARGAR'}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* TAB 3: REPORTES */}
+              {/* Vista 3: Reportes */}
               {activeTab === 'reportes' && (
-                <div className="max-w-3xl mx-auto space-y-6">
-                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl">
-                    <h2 className="text-lg font-black text-red-400 uppercase tracking-wide mb-1">📄 Generador de Reportes Rápidos</h2>
-                    <p className="text-xs text-slate-400">Copia el formato listo para enviar por WhatsApp al equipo de producción.</p>
+                <div className="mt-8 max-w-3xl mx-auto space-y-6 min-w-0 animate-shutter">
+                  <div className="border-b-2 border-[#0d0d0e] pb-4">
+                    <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                      DESPACHO DIRECTO
+                    </span>
+                    <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
+                      REPORTES LIVE
+                    </h2>
                   </div>
 
                   {copiedNotice && (
-                    <div className="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 p-3 rounded-xl text-xs font-bold text-center">
+                    <div className="py-2.5 px-4 rounded-full bg-[#00a878] text-white text-xs font-black uppercase tracking-wider text-center">
                       ¡Copiado al portapapeles: {copiedNotice}!
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-[#3f3f3f] flex flex-col justify-between">
-                      <div>
-                        <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">1. Cronograma Live</h3>
-                        <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado actual del plan dividida por Viernes, Sábado y Domingo.</p>
-                      </div>
-                      <button onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
-                        Copiar Opción 1
-                      </button>
-                    </div>
-
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-[#3f3f3f] flex flex-col justify-between">
-                      <div>
-                        <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">2. Lista Equipos</h3>
-                        <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado de varas de luz, trípode, Cámara 360 y equipo BTS.</p>
-                      </div>
-                      <button onClick={() => copyToClipboard(getReportOption2(), 'Lista Equipos')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
-                        Copiar Opción 2
-                      </button>
-                    </div>
+                  <div className="py-6 border-b border-[#0d0d0e]/20 space-y-4">
+                    <p className="text-sm font-bold text-zinc-700">
+                      Genera un bloque limpio con el estado actual de todas las tareas por categoría para pegar directo en el chat del crew.
+                    </p>
+                    <button
+                      onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')}
+                      className="px-6 py-3 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer"
+                    >
+                      COPIAR CRONOGRAMA
+                    </button>
                   </div>
                 </div>
               )}
 
-              {/* TAB 4: REEMBOLSOS GUILLE */}
+              {/* Vista 4: Reembolsos */}
               {activeTab === 'reembolsos' && (
-                <div className="max-w-3xl mx-auto space-y-6">
-                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl flex items-center justify-between">
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0 animate-shutter">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
                     <div>
-                      <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">Gastos Personales (Reembolsos Guille)</h2>
-                      <p className="text-xs text-slate-400">Control compartido de gastos operativos pagados de bolsillo.</p>
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        CAJA OPERATIVA
+                      </span>
+                      <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
+                        REEMBOLSOS
+                      </h2>
                     </div>
-                    <div className="text-right">
-                      <span className="text-xs text-slate-400 block font-bold">Total Pendiente</span>
-                      <span className="text-3xl font-black text-red-400">${totalReimbursement.toFixed(2)} MXN</span>
+                    <div className="text-left sm:text-right">
+                      <span className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                        PENDIENTE
+                      </span>
+                      <span className="kinetic-title text-3xl sm:text-5xl font-black text-[#ff4d1a]">
+                        ${totalReimbursement.toFixed(2)}
+                      </span>
                     </div>
                   </div>
 
-                  <form onSubmit={(e) => {
-                    e.preventDefault();
-                    addReimbursement(e.target.item.value, e.target.amount.value);
-                    e.target.reset();
-                  }} className="bg-[#1f1f1f] p-4 rounded-2xl border border-[#3f3f3f] flex gap-3">
-                    <input name="item" required placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pila)" className="flex-1 bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-red-500" />
-                    <input name="amount" type="number" step="0.01" required placeholder="Monto ($)" className="w-32 bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-red-500" />
-                    <button type="submit" className="bg-red-600 hover:bg-red-500 text-white font-black px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider">
-                      + Agregar
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const field = (name) => e.target.elements.namedItem(name).value;
+                      addReimbursement(field('item'), field('amount'), field('paidBy'));
+                      e.target.reset();
+                    }}
+                    className="flex flex-col sm:flex-row gap-3 pb-4 border-b border-[#0d0d0e]/20 min-w-0"
+                  >
+                    <input
+                      name="item"
+                      required
+                      placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pilas)"
+                      className="flex-1 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                    />
+                    <input
+                      name="paidBy"
+                      defaultValue="Guille"
+                      placeholder="¿Quién pagó?"
+                      className="w-full sm:w-36 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                    />
+                    <input
+                      name="amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
+                      placeholder="Monto ($)"
+                      className="w-full sm:w-36 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-mono font-bold text-[#0d0d0e] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer shrink-0"
+                    >
+                      + AGREGAR
                     </button>
                   </form>
 
-                  <div className="bg-[#1f1f1f] rounded-2xl border border-[#3f3f3f] divide-y divide-[#272727] overflow-hidden">
-                    {reimbursements.map(r => (
-                      <div key={r.id} className="p-4 flex items-center justify-between">
-                        <div>
-                          <p className="font-bold text-sm text-slate-100">{r.item}</p>
-                          <span className="text-xs text-slate-400">{r.date} • Pagado por {r.paidBy}</span>
+                  <div className="divide-y divide-[#0d0d0e]/20 border-b border-[#0d0d0e]/20 min-w-0">
+                    {reimbursements.map(r => editingReimb?.id === r.id ? (
+                      <form key={r.id} onSubmit={saveReimbursement} className="py-4 px-2 flex flex-wrap items-center gap-2 min-w-0">
+                        <input aria-label="Concepto" required value={editingReimb.item} onChange={(e) => setEditingReimb({ ...editingReimb, item: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none flex-1" />
+                        <input aria-label="Quién pagó" value={editingReimb.paidBy} onChange={(e) => setEditingReimb({ ...editingReimb, paidBy: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none w-28" />
+                        <input aria-label="Monto" type="number" min="0.01" step="0.01" required value={editingReimb.amount} onChange={(e) => setEditingReimb({ ...editingReimb, amount: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none w-28" />
+                        <button type="submit" className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">Guardar</button>
+                        <button type="button" onClick={() => setEditingReimb(null)} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">Cancelar</button>
+                      </form>
+                    ) : (
+                      <div key={r.id} className="py-4 px-2 flex flex-wrap items-center justify-between gap-3 min-w-0">
+                        <div className="min-w-0">
+                          <p className="font-extrabold text-sm sm:text-base text-[#0d0d0e] break-words">{r.item}</p>
+                          <span className="font-mono text-[11px] text-zinc-600">
+                            {r.date} • {r.paidBy}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-4">
-                          <span className="font-extrabold text-red-400">${r.amount.toFixed(2)} MXN</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-black text-sm text-[#0d0d0e]">
+                            ${(Number(r.amount) || 0).toFixed(2)} MXN
+                          </span>
                           <button
                             onClick={() => toggleReimbStatus(r.id, r.status)}
-                            className={`px-3 py-1 rounded-full text-xs font-black ${r.status === 'PENDIENTE' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'}`}
+                            className={`px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                              r.status === 'PENDIENTE'
+                                ? 'bg-[#ff4d1a] text-white'
+                                : 'bg-[#00a878] text-white'
+                            }`}
                           >
                             {r.status}
                           </button>
+                          <button type="button" title="Editar gasto" onClick={() => setEditingReimb({ id: r.id, item: r.item || '', paidBy: r.paidBy || '', amount: String(r.amount ?? '') })} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">✏️</button>
+                          <button type="button" title="Borrar gasto" onClick={() => deleteReimbursement(r)} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">×</button>
                         </div>
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Vista 5: Formulario General del Llamado (Base del Proyecto) */}
+              {activeTab === 'llamado' && (
+                <div className="mt-8 max-w-3xl mx-auto space-y-6 min-w-0 animate-shutter">
+                  <div className="border-b-2 border-[#0d0d0e] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                    <div>
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        BASE INICIAL DEL PROYECTO
+                      </span>
+                      <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
+                        FICHA DEL LLAMADO
+                      </h2>
+                    </div>
+                    {savedFeedback && (
+                      <span className="px-3.5 py-1 rounded-full bg-[#00a878] text-white text-[10px] font-black uppercase tracking-wider">
+                        ANIMADO Y GUARDADO ✓
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-sm font-bold text-zinc-700">
+                    Define la información base del llamado. El nombre del llamado alimenta el título principal, la pestaña y la bienvenida; el subtítulo de abajo lleva los horarios y puntos clave.
+                  </p>
+
+                  <form onSubmit={handleSaveCallInfo} className="space-y-5 min-w-0">
+                    <div>
+                      <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                        NOMBRE DEL LLAMADO
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={formDraft.callName}
+                        onChange={(e) => setFormDraft({ ...formDraft, callName: e.target.value })}
+                        placeholder="Live Sessions"
+                        className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-lg font-black text-[#0d0d0e] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                        SUBTÍTULO / HORARIOS Y SECUENCIA (DEBAJO DEL TÍTULO)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={formDraft.callSubtitle}
+                        onChange={(e) => setFormDraft({ ...formDraft, callSubtitle: e.target.value })}
+                        placeholder="1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session"
+                        className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                          FECHA / DÍA DE LLAMADO
+                        </label>
+                        <input
+                          type="text"
+                          value={formDraft.callDate}
+                          onChange={(e) => setFormDraft({ ...formDraft, callDate: e.target.value })}
+                          placeholder="Sábado"
+                          className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                          LOCACIÓN PRINCIPAL
+                        </label>
+                        <input
+                          type="text"
+                          value={formDraft.mainLocation}
+                          onChange={(e) => setFormDraft({ ...formDraft, mainLocation: e.target.value })}
+                          placeholder="Pizzas del Perro Negro (Roma Norte), CDMX"
+                          className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                        NOTAS GENERALES PARA EL CREW
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={formDraft.notes}
+                        onChange={(e) => setFormDraft({ ...formDraft, notes: e.target.value })}
+                        placeholder="Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS."
+                        className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-semibold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
+                      />
+                    </div>
+
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        className="px-6 py-3 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer"
+                      >
+                        GUARDAR LLAMADO EN VIVO
+                      </button>
+                    </div>
+                  </form>
                 </div>
               )}
 
             </div>
           </main>
+
+          {/* Riel Flotante Inferior de Navegación */}
+          <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 floating-dock rounded-full px-2 py-1.5 flex items-center gap-1 sm:gap-2 max-w-[95vw] overflow-x-auto">
+            <button
+              onClick={() => setActiveTab('tareas')}
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'tareas' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Tareas
+            </button>
+            <button
+              onClick={() => setActiveTab('carga')}
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'carga' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Carga ({loadedCount}/{loadItems.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('reportes')}
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'reportes' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Reportes
+            </button>
+            <button
+              onClick={() => setActiveTab('reembolsos')}
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'reembolsos' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Caja ${totalReimbursement.toFixed(0)}
+            </button>
+            <button
+              onClick={() => setActiveTab('llamado')}
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'llamado' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Llamado
+            </button>
+          </nav>
         </div>
       );
     }
 
-    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    const mountApp = () => {
+      const rootEl = document.getElementById('root');
+      if (!rootEl) return;
+
+      if (typeof window.ReactDOM === 'undefined' || typeof window.React === 'undefined') {
+        rootEl.innerHTML = `
+          <div style="padding:24px;font-family:monospace;max-width:640px;margin:40px auto;border:2px solid #0d0d0e;background:#ece8df;color:#0d0d0e;">
+            <strong>// ERROR DE CARGA DE LIBRERÍAS</strong>
+            <p style="margin-top:8px;">No cargó React o ReactDOM desde el CDN. Recarga la página con Cmd+Shift+R o revisa la conexión.</p>
+          </div>
+        `;
+        return;
+      }
+
+      window.ReactDOM.createRoot(rootEl).render(<App />);
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', mountApp);
+    } else {
+      mountApp();
+    }
   </script>
 </body>
 </html>
