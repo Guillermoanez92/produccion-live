@@ -17,17 +17,55 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
   <style>
-    body {
-      background-color: #0f0f0f;
-      color: #f1f1f1;
+    :root {
+      --bg-paper: #f6f1e7;
+      --bg-surface: #fffdf9;
+      --ink-main: #121212;
+      --accent-cuartico: #ff5a1f;
+      --accent-amber: #ffb703;
+      --accent-magenta: #ff2a85;
+      --accent-mint: #00b87c;
     }
+
+    body {
+      background-color: var(--bg-paper);
+      background-image:
+        linear-gradient(to right, rgba(18, 18, 18, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(18, 18, 18, 0.05) 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: var(--ink-main);
+    }
+
+    .brutal-card {
+      background-color: var(--bg-surface);
+      border: 2px solid var(--ink-main);
+      box-shadow: 4px 4px 0px var(--ink-main);
+    }
+
+    .brutal-card-sm {
+      background-color: var(--bg-surface);
+      border: 2px solid var(--ink-main);
+      box-shadow: 3px 3px 0px var(--ink-main);
+    }
+
+    .brutal-btn {
+      border: 2px solid var(--ink-main);
+      box-shadow: 2px 2px 0px var(--ink-main);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .brutal-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 0px 0px 0px var(--ink-main);
+    }
+
     .mobile-frame {
       max-width: 412px;
       height: 840px;
-      border: 12px solid #272727;
-      border-radius: 36px;
+      border: 10px solid #121212;
+      border-radius: 32px;
       overflow-y: auto;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+      box-shadow: 10px 10px 0px #ff5a1f;
     }
   </style>
 </head>
@@ -50,6 +88,39 @@
       firebase.initializeApp(firebaseConfig);
     }
     const db = firebase.firestore();
+
+    const LOCATIONS = [
+      {
+        label: 'Perro Negro Roma',
+        icon: '🍕',
+        badgeBg: 'bg-[#ffb703]',
+        query: 'Pizzas del Perro Negro Roma Norte CDMX'
+      },
+      {
+        label: 'Rental Tacubaya',
+        icon: '🎥',
+        badgeBg: 'bg-[#ff5a1f] text-white',
+        query: 'Metro Tacubaya Ciudad de Mexico'
+      },
+      {
+        label: 'Estudio Valle de Cortés',
+        icon: '🏠',
+        badgeBg: 'bg-[#ff2a85] text-white',
+        query: 'Valle de Cortes Ciudad de Mexico'
+      },
+      {
+        label: 'Casa Vrutz (1 PM)',
+        icon: '📦',
+        badgeBg: 'bg-[#00b87c] text-black',
+        query: 'Casa Vrutz Ciudad de Mexico'
+      }
+    ];
+
+    const getMapsUrl = (query) =>
+      `https://maps.google.com/?q=${encodeURIComponent(query)}`;
+
+    const getUberUrl = (query) =>
+      `https://m.uber.com/ul/?action=setPickup&dropoff[formatted_address]=${encodeURIComponent(query)}`;
 
     const INITIAL_ITEMS = [
       { id: '1', text: 'Recoger equipos en Rental (Metro Tacubaya)', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
@@ -92,30 +163,32 @@
         }
       };
 
+      const isDone = item.status === 'HECHO';
+
       return (
-        <div className="bg-[#0f0f0f] border border-[#3f3f3f] p-4 rounded-xl flex flex-col justify-between hover:border-red-500 transition-all">
+        <div className={`brutal-card-sm p-4 flex flex-col justify-between transition-colors ${isDone ? 'bg-[#e9f9f2]' : 'bg-[#fffdf9]'}`}>
           <div className="flex items-start justify-between gap-2">
             <textarea
               rows="2"
               value={localText}
               onChange={(e) => setLocalText(e.target.value)}
               onBlur={handleBlur}
-              className={`bg-transparent text-sm font-medium focus:outline-none border-b border-transparent focus:border-red-500 resize-none w-full ${item.status === 'HECHO' ? 'line-through text-slate-500' : 'text-slate-100'}`}
+              className={`bg-transparent text-sm font-bold leading-snug focus:outline-none border-b-2 border-transparent focus:border-[#ff5a1f] resize-none w-full ${isDone ? 'line-through text-zinc-500' : 'text-[#121212]'}`}
             />
             <button
               onClick={() => onDeleteTask(item.id)}
-              className="text-slate-500 hover:text-red-400 text-xs px-1.5 py-0.5 rounded transition-colors shrink-0"
+              className="brutal-btn bg-[#fff0f5] hover:bg-[#ff2a85] hover:text-white text-[#121212] text-xs px-2 py-1 font-black shrink-0"
               title="Eliminar tarea"
             >
-              🗑️
+              ✕
             </button>
           </div>
 
-          <div className="mt-3 flex items-center justify-between text-xs pt-3 border-t border-[#272727]">
+          <div className="mt-3 flex items-center justify-between gap-2 text-xs pt-3 border-t-2 border-dashed border-zinc-300">
             <select
               value={item.dept}
               onChange={(e) => onUpdateField(item.id, 'dept', e.target.value)}
-              className="bg-[#1f1f1f] border border-[#3f3f3f] px-2 py-1 rounded text-[11px] text-red-400 font-extrabold focus:outline-none focus:border-red-500 cursor-pointer"
+              className="bg-[#ffb703] text-[#121212] border-2 border-[#121212] px-2.5 py-1 text-[11px] font-black uppercase focus:outline-none cursor-pointer"
             >
               <option value="Viernes">Viernes</option>
               <option value="Sábado">Sábado</option>
@@ -127,9 +200,9 @@
 
             <button
               onClick={() => onToggleStatus(item.id, item.status)}
-              className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${item.status === 'HECHO' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#1f1f1f] text-slate-300 border-[#3f3f3f] hover:border-red-500'}`}
+              className={`brutal-btn px-3 py-1 text-xs font-black uppercase ${isDone ? 'bg-[#00b87c] text-[#121212]' : 'bg-[#121212] text-[#fffdf9]'}`}
             >
-              {item.status === 'HECHO' ? '✅ HECHO' : '⭕ POR HACER'}
+              {isDone ? '✓ HECHO' : '○ POR HACER'}
             </button>
           </div>
         </div>
@@ -152,16 +225,16 @@
 
       useEffect(() => {
         const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
-          if (doc.exists && doc.data().projectTitle) {
+          if (doc.exists && typeof doc.data().projectTitle === 'string') {
             setProjectTitle(doc.data().projectTitle);
           } else {
-            db.collection('settings').doc('callsheet').set({ projectTitle });
+            db.collection('settings').doc('callsheet').set({ projectTitle }, { merge: true });
           }
         });
 
         const unsubTasks = db.collection('tasks').onSnapshot(snapshot => {
           if (snapshot.empty) {
-            INITIAL_ITEMS.forEach(item => db.collection('tasks').doc(String(item.id)).set(item));
+            INITIAL_ITEMS.forEach(item => db.collection('tasks').doc(String(item.id)).set(item, { merge: true }));
           } else {
             const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setItems(fetched);
@@ -170,7 +243,7 @@
 
         const unsubLoad = db.collection('load_items').onSnapshot(snapshot => {
           if (snapshot.empty) {
-            INITIAL_LOAD_ITEMS.forEach(item => db.collection('load_items').doc(String(item.id)).set(item));
+            INITIAL_LOAD_ITEMS.forEach(item => db.collection('load_items').doc(String(item.id)).set(item, { merge: true }));
           } else {
             const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setLoadItems(fetched);
@@ -196,12 +269,12 @@
       };
 
       const updateTaskField = (id, field, value) => {
-        db.collection('tasks').doc(String(id)).update({ [field]: value });
+        db.collection('tasks').doc(String(id)).set({ [field]: value }, { merge: true });
       };
 
       const toggleTaskStatus = (id, currentStatus) => {
         const nextStatus = currentStatus === 'HECHO' ? 'POR_HACER' : 'HECHO';
-        db.collection('tasks').doc(String(id)).update({ status: nextStatus });
+        db.collection('tasks').doc(String(id)).set({ status: nextStatus }, { merge: true });
       };
 
       const deleteTask = (id) => {
@@ -214,19 +287,19 @@
         const newId = String(Date.now());
         const newTask = {
           id: newId,
-          text: newTaskText,
+          text: newTaskText.trim(),
           status: 'POR_HACER',
           prio: 1,
           dept: newTaskDay,
           acq: 'General'
         };
-        db.collection('tasks').doc(newId).set(newTask);
+        db.collection('tasks').doc(newId).set(newTask, { merge: true });
         setNewTaskText('');
         setShowNewTaskModal(false);
       };
 
       const toggleLoadItem = (id, currentLoaded) => {
-        db.collection('load_items').doc(String(id)).update({ loaded: !currentLoaded });
+        db.collection('load_items').doc(String(id)).set({ loaded: !currentLoaded }, { merge: true });
       };
 
       const addReimbursement = (item, amount) => {
@@ -239,12 +312,12 @@
           paidBy: 'Guille',
           status: 'PENDIENTE',
           date: new Date().toISOString().split('T')[0]
-        });
+        }, { merge: true });
       };
 
       const toggleReimbStatus = (id, currentStatus) => {
         const nextStatus = currentStatus === 'PENDIENTE' ? 'PAGADO' : 'PENDIENTE';
-        db.collection('reimbursements').doc(String(id)).update({ status: nextStatus });
+        db.collection('reimbursements').doc(String(id)).set({ status: nextStatus }, { merge: true });
       };
 
       const totalReimbursement = reimbursements.reduce((sum, r) => r.status === 'PENDIENTE' ? sum + r.amount : sum, 0);
@@ -313,124 +386,222 @@
       const grouped = getGroupedItems();
 
       return (
-        <div className="flex flex-col min-h-screen bg-[#0f0f0f] text-slate-100 font-sans">
-          <header className="bg-[#1f1f1f] border-b border-[#3f3f3f] px-6 py-4">
-            <div className="max-w-7xl mx-auto flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col min-h-screen text-[#121212] font-sans">
+          {/* Encabezado Editorial / Brutalista */}
+          <header className="bg-[#ff5a1f] border-b-2 border-[#121212] px-5 py-4">
+            <div className="max-w-7xl mx-auto flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-red-600 text-white font-extrabold flex items-center justify-center text-lg shadow-lg border-2 border-white">
+                  <div className="w-11 h-11 bg-[#ffb703] border-2 border-[#121212] shadow-[3px_3px_0px_#121212] font-black flex items-center justify-center text-xl">
                     🎸
                   </div>
                   <div>
-                    <h1 className="text-lg font-black tracking-wider text-white uppercase">PRODUCCION AUDIOVISUAL</h1>
-                    <span className="bg-emerald-500 text-black text-[10px] font-extrabold px-2 py-0.5 rounded flex items-center gap-1 w-fit">
-                      <span className="w-2 h-2 rounded-full bg-black animate-pulse"></span> LIVE SYNC
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="text-lg sm:text-xl font-black tracking-tight text-white uppercase drop-shadow-[1px_1px_0px_#121212]">
+                        PRODUCCION AUDIOVISUAL
+                      </h1>
+                      <span className="bg-[#00b87c] text-[#121212] border-2 border-[#121212] text-[10px] font-black px-2 py-0.5 uppercase flex items-center gap-1">
+                        <span className="w-2 h-2 bg-[#121212] inline-block"></span> LIVE SYNC
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <button onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')} className="px-3.5 py-1.5 bg-[#272727] hover:bg-[#383838] border border-[#3f3f3f] rounded-full text-xs font-semibold text-slate-200 transition-colors">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')}
+                    className="brutal-btn bg-[#fffdf9] hover:bg-[#ffb703] px-3.5 py-1.5 text-xs font-black uppercase"
+                  >
                     📱 {viewMode === 'desktop' ? 'Vista Móvil' : 'Vista Desktop'}
                   </button>
-                  <button onClick={exportToExcel} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-full text-xs font-bold text-white transition-colors flex items-center gap-1.5">
-                    <span>📊</span> Exportar a Excel
+                  <button
+                    onClick={exportToExcel}
+                    className="brutal-btn bg-[#ffb703] hover:bg-[#00b87c] px-3.5 py-1.5 text-xs font-black uppercase flex items-center gap-1.5"
+                  >
+                    <span>📊</span> Exportar Excel
                   </button>
                 </div>
               </div>
 
+              {/* Línea editable de llamado / locación a ancho completo */}
               <div className="w-full">
                 <input
                   type="text"
                   value={projectTitle}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  className="bg-[#0f0f0f] text-sm font-semibold text-red-400 focus:outline-none border border-[#3f3f3f] focus:border-red-500 w-full px-3 py-2 rounded-xl transition-colors"
+                  className="bg-[#fffdf9] text-sm font-extrabold text-[#121212] focus:outline-none border-2 border-[#121212] focus:bg-[#fff6d6] w-full px-3.5 py-2 shadow-[3px_3px_0px_#121212]"
                   title="Editar título / hora de llamado en vivo"
                 />
               </div>
 
-              <div className="pt-2 border-t border-[#272727] flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-slate-400 font-bold uppercase text-[10px] tracking-wider mr-1">📍 Accesos Maps:</span>
-                <a href="https://maps.google.com/?q=Pizzas+del+Perro+Negro+Roma+Norte" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
-                  🍕 Perro Negro Roma
-                </a>
-                <a href="https://maps.google.com/?q=Metro+Tacubaya+CDMX" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
-                  🎥 Rental Tacubaya
-                </a>
-                <a href="https://maps.google.com/?q=Valle+de+Cortés+CDMX" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
-                  🏠 Estudio Valle de Cortés
-                </a>
-                <a href="https://maps.google.com/?q=Casa+Vrutz+CDMX" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
-                  📦 Casa Vrutz (1 PM)
-                </a>
+              {/* Botones de Maps + Uber por locación */}
+              <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
+                <span className="bg-[#121212] text-[#ffb703] font-black uppercase text-[10px] tracking-wider px-2 py-1">
+                  📍 RUTAS
+                </span>
+                {LOCATIONS.map((loc) => (
+                  <div
+                    key={loc.label}
+                    className="flex items-center bg-[#fffdf9] border-2 border-[#121212] shadow-[2px_2px_0px_#121212]"
+                  >
+                    <a
+                      href={getMapsUrl(loc.query)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:bg-[#ffb703] text-[#121212] px-2.5 py-1 font-bold transition-colors flex items-center gap-1"
+                    >
+                      <span>{loc.icon}</span>
+                      <span>{loc.label}</span>
+                    </a>
+                    <a
+                      href={getUberUrl(loc.query)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`${loc.badgeBg} hover:opacity-90 border-l-2 border-[#121212] px-2 py-1 font-black uppercase text-[10px] tracking-wide transition-opacity`}
+                      title={`Abrir ruta y tarifas en Uber hacia ${loc.label}`}
+                    >
+                      Uber
+                    </a>
+                  </div>
+                ))}
               </div>
             </div>
           </header>
 
-          <div className="bg-[#0f0f0f] border-b border-[#272727] px-6 py-2 sticky top-0 z-10 backdrop-blur-md bg-opacity-90">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-              <div className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
-                <button onClick={() => setActiveTab('tareas')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'tareas' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
+          {/* Barra de Navegación y Filtros */}
+          <div className="bg-[#fffdf9] border-b-2 border-[#121212] px-5 py-2.5 sticky top-0 z-10">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+              <div className="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
+                <button
+                  onClick={() => setActiveTab('tareas')}
+                  className={`brutal-btn px-4 py-1.5 text-xs sm:text-sm font-black uppercase whitespace-nowrap ${
+                    activeTab === 'tareas' ? 'bg-[#ffb703] text-[#121212]' : 'bg-[#f6f1e7] text-zinc-700 hover:bg-[#ffe8a3]'
+                  }`}
+                >
                   📋 Cronograma & Tareas
                 </button>
-                <button onClick={() => setActiveTab('carga')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'carga' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
-                  📦 Carga & Equipos ({loadedCount}/{loadItems.length})
+                <button
+                  onClick={() => setActiveTab('carga')}
+                  className={`brutal-btn px-4 py-1.5 text-xs sm:text-sm font-black uppercase whitespace-nowrap ${
+                    activeTab === 'carga' ? 'bg-[#ffb703] text-[#121212]' : 'bg-[#f6f1e7] text-zinc-700 hover:bg-[#ffe8a3]'
+                  }`}
+                >
+                  📦 Carga ({loadedCount}/{loadItems.length})
                 </button>
-                <button onClick={() => setActiveTab('reportes')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'reportes' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
-                  📄 Menú Reportes
+                <button
+                  onClick={() => setActiveTab('reportes')}
+                  className={`brutal-btn px-4 py-1.5 text-xs sm:text-sm font-black uppercase whitespace-nowrap ${
+                    activeTab === 'reportes' ? 'bg-[#ffb703] text-[#121212]' : 'bg-[#f6f1e7] text-zinc-700 hover:bg-[#ffe8a3]'
+                  }`}
+                >
+                  📄 Reportes
                 </button>
-                <button onClick={() => setActiveTab('reembolsos')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'reembolsos' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
+                <button
+                  onClick={() => setActiveTab('reembolsos')}
+                  className={`brutal-btn px-4 py-1.5 text-xs sm:text-sm font-black uppercase whitespace-nowrap ${
+                    activeTab === 'reembolsos' ? 'bg-[#ffb703] text-[#121212]' : 'bg-[#f6f1e7] text-zinc-700 hover:bg-[#ffe8a3]'
+                  }`}
+                >
                   💳 Reembolsos (${totalReimbursement.toFixed(2)})
                 </button>
               </div>
 
               {activeTab === 'tareas' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={() => setShowNewTaskModal(true)} className="px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-full text-xs font-black transition-colors flex items-center gap-1">
+                  <button
+                    onClick={() => setShowNewTaskModal(true)}
+                    className="brutal-btn px-3.5 py-1.5 bg-[#ff5a1f] hover:bg-[#ff2a85] text-white text-xs font-black uppercase flex items-center gap-1"
+                  >
                     <span>+</span> Nueva Tarea
                   </button>
-                  <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
-                    <span className="text-[11px] text-slate-400 px-2 font-semibold">Estado:</span>
-                    <button onClick={() => setStatusFilter('ALL')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'ALL' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>Todos</button>
-                    <button onClick={() => setStatusFilter('POR_HACER')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'POR_HACER' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>⭕ Pendientes</button>
-                    <button onClick={() => setStatusFilter('HECHO')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'HECHO' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>✅ Hecho</button>
+
+                  <div className="flex items-center gap-1 bg-[#f6f1e7] p-1 border-2 border-[#121212]">
+                    <span className="text-[10px] text-zinc-600 px-1.5 font-black uppercase">Estado:</span>
+                    <button
+                      onClick={() => setStatusFilter('ALL')}
+                      className={`px-2.5 py-0.5 text-xs font-black uppercase ${
+                        statusFilter === 'ALL' ? 'bg-[#121212] text-[#ffb703]' : 'text-zinc-700 hover:bg-zinc-200'
+                      }`}
+                    >
+                      Todos
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter('POR_HACER')}
+                      className={`px-2.5 py-0.5 text-xs font-black uppercase ${
+                        statusFilter === 'POR_HACER' ? 'bg-[#121212] text-[#ffb703]' : 'text-zinc-700 hover:bg-zinc-200'
+                      }`}
+                    >
+                      ○ Pendientes
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter('HECHO')}
+                      className={`px-2.5 py-0.5 text-xs font-black uppercase ${
+                        statusFilter === 'HECHO' ? 'bg-[#121212] text-[#00b87c]' : 'text-zinc-700 hover:bg-zinc-200'
+                      }`}
+                    >
+                      ✓ Hecho
+                    </button>
                   </div>
 
-                  <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
-                    <span className="text-[11px] text-slate-400 px-2 font-semibold">Agrupar:</span>
-                    <button onClick={() => setGroupBy('dept')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'dept' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>📅 Día/Fase</button>
-                    <button onClick={() => setGroupBy('prio')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'prio' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>⚡ Prioridad</button>
-                    <button onClick={() => setGroupBy('alpha')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'alpha' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>🔤 A-Z</button>
+                  <div className="flex items-center gap-1 bg-[#f6f1e7] p-1 border-2 border-[#121212]">
+                    <span className="text-[10px] text-zinc-600 px-1.5 font-black uppercase">Ver:</span>
+                    <button
+                      onClick={() => setGroupBy('dept')}
+                      className={`px-2.5 py-0.5 text-xs font-black uppercase ${
+                        groupBy === 'dept' ? 'bg-[#121212] text-[#ffb703]' : 'text-zinc-700 hover:bg-zinc-200'
+                      }`}
+                    >
+                      📅 Día
+                    </button>
+                    <button
+                      onClick={() => setGroupBy('prio')}
+                      className={`px-2.5 py-0.5 text-xs font-black uppercase ${
+                        groupBy === 'prio' ? 'bg-[#121212] text-[#ffb703]' : 'text-zinc-700 hover:bg-zinc-200'
+                      }`}
+                    >
+                      ⚡ Prio
+                    </button>
+                    <button
+                      onClick={() => setGroupBy('alpha')}
+                      className={`px-2.5 py-0.5 text-xs font-black uppercase ${
+                        groupBy === 'alpha' ? 'bg-[#121212] text-[#ffb703]' : 'text-zinc-700 hover:bg-zinc-200'
+                      }`}
+                    >
+                      🔤 A-Z
+                    </button>
                   </div>
                 </div>
               )}
             </div>
           </div>
 
-          <main className={`flex-1 p-6 max-w-7xl mx-auto w-full ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
-            <div className={viewMode === 'mobile' ? 'mobile-frame bg-[#0f0f0f] p-4' : 'w-full'}>
+          <main className={`flex-1 p-5 sm:p-6 max-w-7xl mx-auto w-full ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
+            <div className={viewMode === 'mobile' ? 'mobile-frame bg-[#f6f1e7] p-4' : 'w-full'}>
 
               {showNewTaskModal && (
-                <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-                  <form onSubmit={handleCreateTask} className="bg-[#1f1f1f] border border-[#3f3f3f] p-6 rounded-2xl max-w-md w-full space-y-4 shadow-2xl">
-                    <h3 className="text-base font-black text-red-400 uppercase tracking-wide">➕ Agregar Nueva Tarea</h3>
+                <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+                  <form onSubmit={handleCreateTask} className="brutal-card p-6 max-w-md w-full space-y-4">
+                    <div className="flex items-center justify-between border-b-2 border-[#121212] pb-2">
+                      <h3 className="text-base font-black text-[#ff5a1f] uppercase tracking-wide">➕ Nueva Tarea</h3>
+                      <span className="bg-[#ffb703] border border-[#121212] text-[10px] font-black px-2 py-0.5 uppercase">LIVE</span>
+                    </div>
                     <div>
-                      <label className="text-xs text-slate-400 block mb-1">Descripción de la tarea:</label>
+                      <label className="text-xs font-black uppercase text-zinc-700 block mb-1">Descripción:</label>
                       <input
                         type="text"
                         required
                         value={newTaskText}
                         onChange={(e) => setNewTaskText(e.target.value)}
-                        placeholder="Ej. Entregar luces en rental..."
-                        className="w-full bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2 text-sm text-slate-100 focus:outline-none focus:border-red-500"
+                        placeholder="Ej. Confirmar luces en Perro Negro..."
+                        className="w-full bg-[#f6f1e7] border-2 border-[#121212] px-3.5 py-2 text-sm font-bold text-[#121212] focus:outline-none focus:bg-[#fff6d6]"
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-slate-400 block mb-1">Asignar a día/fase:</label>
+                      <label className="text-xs font-black uppercase text-zinc-700 block mb-1">Día / Fase:</label>
                       <select
                         value={newTaskDay}
                         onChange={(e) => setNewTaskDay(e.target.value)}
-                        className="w-full bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2 text-sm text-slate-100 focus:outline-none focus:border-red-500"
+                        className="w-full bg-[#f6f1e7] border-2 border-[#121212] px-3.5 py-2 text-sm font-bold text-[#121212] focus:outline-none"
                       >
                         <option value="Viernes">Viernes</option>
                         <option value="Sábado">Sábado</option>
@@ -441,10 +612,10 @@
                       </select>
                     </div>
                     <div className="flex gap-2 pt-2">
-                      <button type="submit" className="flex-1 bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs uppercase tracking-wider">
+                      <button type="submit" className="brutal-btn flex-1 bg-[#ff5a1f] hover:bg-[#ff2a85] text-white font-black py-2.5 text-xs uppercase tracking-wider">
                         Guardar Tarea
                       </button>
-                      <button type="button" onClick={() => setShowNewTaskModal(false)} className="px-4 bg-[#272727] hover:bg-[#383838] text-slate-300 font-bold py-2.5 rounded-xl text-xs">
+                      <button type="button" onClick={() => setShowNewTaskModal(false)} className="brutal-btn px-4 bg-[#f6f1e7] hover:bg-zinc-200 text-[#121212] font-black py-2.5 text-xs uppercase">
                         Cancelar
                       </button>
                     </div>
@@ -454,59 +625,86 @@
 
               {activeTab === 'tareas' && (
                 <div className="space-y-6">
-                  {Object.keys(grouped).map(groupTitle => (
-                    <div key={groupTitle} className="bg-[#1f1f1f] rounded-2xl p-5 border border-[#3f3f3f] shadow-lg">
-                      <div className="flex justify-between items-center mb-4 border-b border-[#3f3f3f] pb-3">
-                        <h2 className="text-base font-black text-red-400 tracking-wider uppercase flex items-center gap-2">
-                          <span>▶</span> {groupTitle}
-                        </h2>
-                        <span className="text-xs bg-[#272727] text-slate-200 px-3 py-1 rounded-full font-bold border border-[#3f3f3f]">
-                          {grouped[groupTitle].length} ítems
-                        </span>
-                      </div>
+                  {Object.keys(grouped).map((groupTitle, idx) => {
+                    const headerPalette = [
+                      'bg-[#ffb703] text-[#121212]',
+                      'bg-[#ff5a1f] text-white',
+                      'bg-[#ff2a85] text-white',
+                      'bg-[#00b87c] text-[#121212]'
+                    ];
+                    const badgeStyle = headerPalette[idx % headerPalette.length];
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {grouped[groupTitle].map(item => (
-                          <EditableTaskCard
-                            key={item.id}
-                            item={item}
-                            onUpdateField={updateTaskField}
-                            onToggleStatus={toggleTaskStatus}
-                            onDeleteTask={deleteTask}
-                          />
-                        ))}
+                    return (
+                      <div key={groupTitle} className="brutal-card p-5">
+                        <div className="flex justify-between items-center mb-4 border-b-2 border-[#121212] pb-3">
+                          <h2 className={`text-sm sm:text-base font-black tracking-wider uppercase px-3 py-1 border-2 border-[#121212] ${badgeStyle}`}>
+                            ▶ {groupTitle}
+                          </h2>
+                          <span className="text-xs bg-[#121212] text-[#fffdf9] px-3 py-1 font-black uppercase">
+                            {grouped[groupTitle].length} ítems
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                          {grouped[groupTitle].map(item => (
+                            <EditableTaskCard
+                              key={item.id}
+                              item={item}
+                              onUpdateField={updateTaskField}
+                              onToggleStatus={toggleTaskStatus}
+                              onDeleteTask={deleteTask}
+                            />
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
               {activeTab === 'carga' && (
-                <div className="max-w-3xl mx-auto space-y-6">
-                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl shadow-xl">
+                <div className="max-w-3xl mx-auto space-y-5">
+                  <div className="brutal-card p-6">
                     <div className="flex items-center justify-between mb-3">
                       <div>
-                        <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">📦 Checklist de Equipos (Sincronizado Live)</h2>
-                        <p className="text-xs text-slate-400">Verifica cada ítem en set o transporte.</p>
+                        <h2 className="text-lg font-black text-[#121212] uppercase tracking-wide">📦 Checklist de Equipos</h2>
+                        <p className="text-xs font-semibold text-zinc-600">Toca cada ítem para marcarlo empacado en vivo.</p>
                       </div>
-                      <span className="text-3xl font-black text-red-400">{loadPercentage}%</span>
+                      <span className="bg-[#ffb703] border-2 border-[#121212] px-3 py-1 text-2xl font-black text-[#121212]">
+                        {loadPercentage}%
+                      </span>
                     </div>
-                    <div className="w-full bg-[#0f0f0f] h-3.5 rounded-full overflow-hidden border border-[#3f3f3f]">
-                      <div className="bg-red-600 h-full transition-all duration-500" style={{ width: `${loadPercentage}%` }}></div>
+                    <div className="w-full bg-[#f6f1e7] h-4 border-2 border-[#121212] overflow-hidden">
+                      <div className="bg-[#00b87c] h-full transition-all duration-300 border-r-2 border-[#121212]" style={{ width: `${loadPercentage}%` }}></div>
                     </div>
                   </div>
 
-                  <div className="bg-[#1f1f1f] border border-[#3f3f3f] rounded-2xl divide-y divide-[#272727] overflow-hidden">
+                  <div className="brutal-card divide-y-2 divide-[#121212] overflow-hidden">
                     {loadItems.map(item => (
-                      <div key={item.id} onClick={() => toggleLoadItem(item.id, item.loaded)} className={`p-4 flex items-center justify-between cursor-pointer transition-colors ${item.loaded ? 'bg-red-950/20' : 'hover:bg-[#272727]'}`}>
+                      <div
+                        key={item.id}
+                        onClick={() => toggleLoadItem(item.id, item.loaded)}
+                        className={`p-4 flex items-center justify-between cursor-pointer transition-colors ${item.loaded ? 'bg-[#e9f9f2]' : 'hover:bg-[#fff6d6]'}`}
+                      >
                         <div className="flex items-center gap-3.5">
-                          <input type="checkbox" checked={item.loaded} readOnly className="w-5 h-5 accent-red-600 rounded cursor-pointer" />
+                          <input
+                            type="checkbox"
+                            checked={item.loaded}
+                            readOnly
+                            className="w-5 h-5 accent-[#121212] cursor-pointer"
+                          />
                           <div>
-                            <p className={`text-sm font-bold ${item.loaded ? 'line-through text-slate-500' : 'text-slate-100'}`}>{item.text}</p>
-                            <span className="text-[10px] text-slate-400 bg-[#0f0f0f] px-2 py-0.5 rounded border border-[#3f3f3f] mt-1 inline-block font-semibold">{item.cat}</span>
+                            <p className={`text-sm font-black ${item.loaded ? 'line-through text-zinc-500' : 'text-[#121212]'}`}>
+                              {item.text}
+                            </p>
+                            <span className="text-[10px] text-[#121212] bg-[#ffb703] px-2 py-0.5 border border-[#121212] mt-1 inline-block font-black uppercase">
+                              {item.cat}
+                            </span>
                           </div>
                         </div>
-                        <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${item.loaded ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-[#272727] text-slate-400 border border-[#3f3f3f]'}`}>{item.loaded ? '✓ EMPACADO' : 'PENDIENTE'}</span>
+                        <span className={`px-3 py-1 border-2 border-[#121212] text-xs font-black uppercase ${item.loaded ? 'bg-[#00b87c] text-[#121212]' : 'bg-[#f6f1e7] text-zinc-700'}`}>
+                          {item.loaded ? '✓ EMPACADO' : 'PENDIENTE'}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -514,22 +712,27 @@
               )}
 
               {activeTab === 'reportes' && (
-                <div className="max-w-3xl mx-auto space-y-6">
-                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl">
-                    <h2 className="text-lg font-black text-red-400 uppercase tracking-wide mb-1">📄 Generador de Reportes Rápidos</h2>
-                    <p className="text-xs text-slate-400">Copia el formato listo para enviar por WhatsApp al equipo.</p>
+                <div className="max-w-3xl mx-auto space-y-5">
+                  <div className="brutal-card p-6 bg-[#ffb703]">
+                    <h2 className="text-lg font-black text-[#121212] uppercase tracking-wide mb-1">📄 Reportes Rápidos</h2>
+                    <p className="text-xs font-bold text-[#121212]">Copia el cronograma listo para mandar por WhatsApp al crew.</p>
                   </div>
 
                   {copiedNotice && (
-                    <div className="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 p-3 rounded-xl text-xs font-bold text-center">
+                    <div className="brutal-card-sm bg-[#00b87c] text-[#121212] p-3 text-xs font-black uppercase text-center">
                       ¡Copiado al portapapeles: {copiedNotice}!
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 border border-[#3f3f3f] bg-[#1f1f1f] p-5 rounded-2xl">
-                    <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">1. Cronograma Live</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado actual de tareas ordenado por días.</p>
-                    <button onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
+                  <div className="brutal-card p-5">
+                    <h3 className="font-black text-sm text-[#ff5a1f] mb-2 uppercase">1. Cronograma Live</h3>
+                    <p className="text-xs font-semibold text-zinc-700 leading-relaxed mb-4">
+                      Estado actual de tareas agrupadas por día o fase, incluyendo cambios recientes.
+                    </p>
+                    <button
+                      onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')}
+                      className="brutal-btn w-full bg-[#121212] hover:bg-[#ff5a1f] text-white font-black py-2.5 text-xs uppercase tracking-wider"
+                    >
                       Copiar Cronograma
                     </button>
                   </div>
@@ -537,42 +740,60 @@
               )}
 
               {activeTab === 'reembolsos' && (
-                <div className="max-w-3xl mx-auto space-y-6">
-                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl flex items-center justify-between">
+                <div className="max-w-3xl mx-auto space-y-5">
+                  <div className="brutal-card p-6 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">Gastos Personales (Reembolsos Guille)</h2>
-                      <p className="text-xs text-slate-400">Control compartido de gastos operativos pagados de bolsillo.</p>
+                      <h2 className="text-lg font-black text-[#121212] uppercase tracking-wide">💳 Reembolsos Guille</h2>
+                      <p className="text-xs font-semibold text-zinc-600">Gastos operativos pagados de bolsillo en tiempo real.</p>
                     </div>
-                    <div className="text-right">
-                      <span className="text-xs text-slate-400 block font-bold">Total Pendiente</span>
-                      <span className="text-3xl font-black text-red-400">${totalReimbursement.toFixed(2)} MXN</span>
+                    <div className="text-right bg-[#ffb703] border-2 border-[#121212] px-4 py-2">
+                      <span className="text-[10px] text-[#121212] block font-black uppercase">Total Pendiente</span>
+                      <span className="text-2xl font-black text-[#121212]">${totalReimbursement.toFixed(2)} MXN</span>
                     </div>
                   </div>
 
-                  <form onSubmit={(e) => {
-                    e.preventDefault();
-                    addReimbursement(e.target.item.value, e.target.amount.value);
-                    e.target.reset();
-                  }} className="bg-[#1f1f1f] p-4 rounded-2xl border border-[#3f3f3f] flex gap-3">
-                    <input name="item" required placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pila)" className="flex-1 bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-red-500" />
-                    <input name="amount" type="number" step="0.01" required placeholder="Monto ($)" className="w-32 bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-red-500" />
-                    <button type="submit" className="bg-red-600 hover:bg-red-500 text-white font-black px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      addReimbursement(e.target.item.value, e.target.amount.value);
+                      e.target.reset();
+                    }}
+                    className="brutal-card p-4 flex flex-wrap sm:flex-nowrap gap-3"
+                  >
+                    <input
+                      name="item"
+                      required
+                      placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pilas)"
+                      className="flex-1 bg-[#f6f1e7] border-2 border-[#121212] px-4 py-2 text-sm font-bold text-[#121212] focus:outline-none focus:bg-[#fff6d6]"
+                    />
+                    <input
+                      name="amount"
+                      type="number"
+                      step="0.01"
+                      required
+                      placeholder="Monto ($)"
+                      className="w-full sm:w-32 bg-[#f6f1e7] border-2 border-[#121212] px-4 py-2 text-sm font-bold text-[#121212] focus:outline-none focus:bg-[#fff6d6]"
+                    />
+                    <button
+                      type="submit"
+                      className="brutal-btn bg-[#ff5a1f] hover:bg-[#ff2a85] text-white font-black px-5 py-2 text-xs uppercase tracking-wider shrink-0"
+                    >
                       + Agregar
                     </button>
                   </form>
 
-                  <div className="bg-[#1f1f1f] rounded-2xl border border-[#3f3f3f] divide-y divide-[#272727] overflow-hidden">
+                  <div className="brutal-card divide-y-2 divide-[#121212] overflow-hidden">
                     {reimbursements.map(r => (
-                      <div key={r.id} className="p-4 flex items-center justify-between">
+                      <div key={r.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <p className="font-bold text-sm text-slate-100">{r.item}</p>
-                          <span className="text-xs text-slate-400">{r.date} • Pagado por {r.paidBy}</span>
+                          <p className="font-black text-sm text-[#121212]">{r.item}</p>
+                          <span className="text-xs font-semibold text-zinc-600">{r.date} • Pagado por {r.paidBy}</span>
                         </div>
-                        <div className="flex items-center gap-4">
-                          <span className="font-extrabold text-red-400">${r.amount.toFixed(2)} MXN</span>
+                        <div className="flex items-center gap-3">
+                          <span className="font-black text-sm text-[#ff5a1f]">${r.amount.toFixed(2)} MXN</span>
                           <button
                             onClick={() => toggleReimbStatus(r.id, r.status)}
-                            className={`px-3 py-1 rounded-full text-xs font-black ${r.status === 'PENDIENTE' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'}`}
+                            className={`brutal-btn px-3 py-1 text-xs font-black uppercase ${r.status === 'PENDIENTE' ? 'bg-[#ffb703] text-[#121212]' : 'bg-[#00b87c] text-[#121212]'}`}
                           >
                             {r.status}
                           </button>
