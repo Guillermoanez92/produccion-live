@@ -8,7 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- React & ReactDOM -->
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <!-- Babel for JSX -->
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <!-- SheetJS for Excel Import/Export -->
@@ -301,7 +301,6 @@
           onClick={onFinish}
           className="fixed inset-0 z-50 welcome-overlay text-[#ece8df] flex flex-col justify-between p-6 sm:p-12 select-none cursor-pointer overflow-hidden"
         >
-          {/* Línea de escaneo luminosa */}
           <div className="welcome-scanline pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c8ff2e] to-transparent"></div>
 
           <div className="flex items-center justify-between gap-4 font-mono text-[10px] sm:text-xs uppercase tracking-widest text-[#ece8df]/70">
@@ -1223,7 +1222,6 @@
               {activeTab === 'tareas' && (
                 <div className="mt-6 space-y-8 min-w-0 animate-shutter">
                   
-                  {/* Tarjeta de Próximo Movimiento en Set */}
                   {nextPendingTask && (
                     <div className="p-4 rounded-3xl bg-[#0d0d0e] text-[#ece8df] border-2 border-[#0d0d0e] shadow-[6px_6px_0px_#ff4d1a] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="min-w-0">
@@ -1495,7 +1493,28 @@
       );
     }
 
-    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    const mountApp = () => {
+      const rootEl = document.getElementById('root');
+      if (!rootEl) return;
+
+      if (typeof window.ReactDOM === 'undefined' || typeof window.React === 'undefined') {
+        rootEl.innerHTML = `
+          <div style="padding:24px;font-family:monospace;max-width:640px;margin:40px auto;border:2px solid #0d0d0e;background:#ece8df;color:#0d0d0e;">
+            <strong>// ERROR DE CARGA DE LIBRERÍAS</strong>
+            <p style="margin-top:8px;">No cargó React o ReactDOM desde el CDN. Recarga la página con Cmd+Shift+R o revisa la conexión.</p>
+          </div>
+        `;
+        return;
+      }
+
+      window.ReactDOM.createRoot(rootEl).render(<App />);
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', mountApp);
+    } else {
+      mountApp();
+    }
   </script>
 </body>
 </html>
