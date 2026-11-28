@@ -13,7 +13,7 @@
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <!-- SheetJS for Excel Import/Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <!-- Firebase SDK (Compat version for single HTML CDN) -->
+  <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
   <style>
@@ -37,7 +37,6 @@
   <script type="text/babel">
     const { useState, useEffect } = React;
 
-    // Configuración oficial de tu proyecto Firebase produccion-live
     const firebaseConfig = {
       apiKey: "AIzaSyAwtqNketdR9o9RIr3Wpe3m1ytL5KjYTlQ",
       authDomain: "produccion-live.firebaseapp.com",
@@ -47,7 +46,6 @@
       appId: "1:519037642025:web:efb9fa8b01bda8e3544338"
     };
 
-    // Inicializar Firebase
     if (!firebase.apps.length) {
       firebase.initializeApp(firebaseConfig);
     }
@@ -60,16 +58,16 @@
       { id: '4', text: 'Revisar Cámara 360 + accesorios', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
       { id: '5', text: 'Trasladar equipo a Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Transporte' },
       { id: '6', text: 'Cargar baterías de luces y cámara 360', status: 'POR_HACER', prio: 2, dept: 'Viernes', acq: 'Estudio' },
-      { id: '7', text: 'Llegada a Estudio Valle de Cortés para cargar todo', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Estudio' },
+      { id: '7', text: '1:00 PM: Llegada a Casa Vrutz para buscar las cosas', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Logística' },
       { id: '8', text: '4:00 PM: Llegada a Pizzas del Perro Negro (Roma Norte)', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Locación' },
-      { id: 9, text: 'Montaje de 2 varas de luz + trípode', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
-      { id: 10, text: 'Setup y posición de Cámara 360', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
-      { id: 11, text: 'Preparar cámara personal para fotos Backstage (BTS)', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Personal' },
-      { id: 12, text: '5:00 PM: Inicio de grabación Live Session', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Rodaje' },
-      { id: 13, text: 'Operación y asistencia de luces en vivo', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
-      { id: 14, text: 'Embalaje total post-grabar y regreso a Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Transporte' },
-      { id: 15, text: 'Recoger equipo en Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Estudio' },
-      { id: 16, text: 'Regresar equipos a Rental en Metro Tacubaya', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Rental' }
+      { id: '9', text: 'Montaje de 2 varas de luz + trípode', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
+      { id: '10', text: 'Setup y posición de Cámara 360', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
+      { id: '11', text: 'Preparar cámara personal para fotos Backstage (BTS)', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Personal' },
+      { id: '12', text: '5:00 PM: Inicio de grabación Live Session', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Rodaje' },
+      { id: '13', text: 'Operación y asistencia de luces en vivo', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
+      { id: '14', text: 'Embalaje total post-grabar y regreso a Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Transporte' },
+      { id: '15', text: 'Recoger equipo en Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Estudio' },
+      { id: '16', text: 'Regresar equipos a Rental en Metro Tacubaya', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Rental' }
     ];
 
     const INITIAL_LOAD_ITEMS = [
@@ -82,7 +80,7 @@
     ];
 
     function App() {
-      const [projectTitle, setProjectTitle] = useState('Live Session — Perro Negro Roma Norte (Llegada 4 PM / Grabación 5 PM)');
+      const [projectTitle, setProjectTitle] = useState('Live Session — Perro Negro Roma Norte (1 PM Casa Vrutz / 4 PM Perro Negro / 5 PM Grabación)');
       const [items, setItems] = useState([]);
       const [loadItems, setLoadItems] = useState([]);
       const [reimbursements, setReimbursements] = useState([]);
@@ -92,9 +90,7 @@
       const [viewMode, setViewMode] = useState('desktop');
       const [copiedNotice, setCopiedNotice] = useState('');
 
-      // Suscripciones en Tiempo Real con Firebase Firestore
       useEffect(() => {
-        // 1. Escuchar Configuración Global / Título / Hora de llamado
         const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
           if (doc.exists && doc.data().projectTitle) {
             setProjectTitle(doc.data().projectTitle);
@@ -103,7 +99,6 @@
           }
         });
 
-        // 2. Escuchar Tareas en Tiempo Real
         const unsubTasks = db.collection('tasks').onSnapshot(snapshot => {
           if (snapshot.empty) {
             INITIAL_ITEMS.forEach(item => db.collection('tasks').doc(String(item.id)).set(item));
@@ -113,7 +108,6 @@
           }
         });
 
-        // 3. Escuchar Carga de Equipos en Tiempo Real
         const unsubLoad = db.collection('load_items').onSnapshot(snapshot => {
           if (snapshot.empty) {
             INITIAL_LOAD_ITEMS.forEach(item => db.collection('load_items').doc(String(item.id)).set(item));
@@ -123,7 +117,6 @@
           }
         });
 
-        // 4. Escuchar Reembolsos en Tiempo Real
         const unsubReimb = db.collection('reimbursements').onSnapshot(snapshot => {
           const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
           setReimbursements(fetched);
@@ -137,23 +130,32 @@
         };
       }, []);
 
-      // Cambiar título / hora de llamado en tiempo real para todos
       const handleTitleChange = (newTitle) => {
         setProjectTitle(newTitle);
         db.collection('settings').doc('callsheet').set({ projectTitle: newTitle }, { merge: true });
       };
 
-      // Cambiar estado de tarea en tiempo real
-      const updateItemStatus = (id, newStatus) => {
-        db.collection('tasks').doc(String(id)).update({ status: newStatus });
+      const updateTaskField = (id, field, value) => {
+        db.collection('tasks').doc(String(id)).update({ [field]: value });
       };
 
-      // Cambiar checklist de equipos en tiempo real
+      const addNewTask = () => {
+        const newId = String(Date.now());
+        const newTask = {
+          id: newId,
+          text: 'Nueva tarea de producción',
+          status: 'POR_HACER',
+          prio: 1,
+          dept: 'Sábado',
+          acq: 'General'
+        };
+        db.collection('tasks').doc(newId).set(newTask);
+      };
+
       const toggleLoadItem = (id, currentLoaded) => {
         db.collection('load_items').doc(String(id)).update({ loaded: !currentLoaded });
       };
 
-      // Agregar reembolso en tiempo real
       const addReimbursement = (item, amount) => {
         if (!item || !amount) return;
         const newId = String(Date.now());
@@ -167,7 +169,6 @@
         });
       };
 
-      // Cambiar estado de reembolso
       const toggleReimbStatus = (id, currentStatus) => {
         const nextStatus = currentStatus === 'PENDIENTE' ? 'PAGADO' : 'PENDIENTE';
         db.collection('reimbursements').doc(String(id)).update({ status: nextStatus });
@@ -181,20 +182,12 @@
         let text = `1. CRONOGRAMA EN TIEMPO REAL - ${projectTitle}\n\n`;
         const categories = [...new Set(items.map(i => i.dept))];
         categories.forEach(cat => {
-          text += `**FASE: ${cat.toUpperCase()}**\n`;
+          text += `**FASE / DÍA: ${cat.toUpperCase()}**\n`;
           items.filter(i => i.dept === cat).forEach(i => {
             const isDone = i.status === 'HECHO';
             text += `${isDone ? '~' + i.text + '~' : '[ ] ' + i.text}\n`;
           });
           text += "\n";
-        });
-        return text;
-      };
-
-      const getReportOption2 = () => {
-        let text = `2. CHECKLIST DE EQUIPOS - ${projectTitle}\n\n`;
-        loadItems.forEach(i => {
-          text += `- [${i.loaded ? '✓' : ' '}] ${i.text} (${i.cat})\n`;
         });
         return text;
       };
@@ -234,7 +227,7 @@
         const groups = {};
         filteredList.forEach(item => {
           let key = 'Sin clasificar';
-          if (groupBy === 'dept') key = `Fase: ${item.dept}`;
+          if (groupBy === 'dept') key = `${item.dept}`;
           else if (groupBy === 'prio') key = `Prioridad ${item.prio}`;
           else if (groupBy === 'acq') key = `Vía: ${item.acq}`;
 
@@ -248,7 +241,6 @@
 
       return (
         <div className="flex flex-col min-h-screen bg-[#0f0f0f] text-slate-100 font-sans">
-          {/* Header con Estado en Vivo */}
           <header className="bg-[#1f1f1f] border-b border-[#3f3f3f] px-6 py-4">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4">
@@ -267,7 +259,7 @@
                     value={projectTitle}
                     onChange={(e) => handleTitleChange(e.target.value)}
                     className="bg-transparent text-sm font-semibold text-red-400 focus:outline-none border-b border-dashed border-red-500/50 hover:border-red-500 w-full max-w-xl transition-colors mt-0.5"
-                    title="Haz clic para modificar la hora del llamado o el título en tiempo real para todos"
+                    title="Editar título / hora de llamado en vivo"
                   />
                 </div>
               </div>
@@ -281,9 +273,25 @@
                 </button>
               </div>
             </div>
+
+            {/* MEJORA: Accesos Directos a Google Maps */}
+            <div className="max-w-7xl mx-auto mt-4 pt-3 border-t border-[#272727] flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-400 font-bold uppercase text-[10px] tracking-wider mr-1">📍 Accesos Maps:</span>
+              <a href="https://maps.google.com/?q=Pizzas+del+Perro+Negro+Roma+Norte" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
+                🍕 Perro Negro Roma
+              </a>
+              <a href="https://maps.google.com/?q=Metro+Tacubaya+CDMX" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
+                🎥 Rental Tacubaya
+              </a>
+              <a href="https://maps.google.com/?q=Valle+de+Cortés+CDMX" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
+                🏠 Estudio Valle de Cortés
+              </a>
+              <a href="https://maps.google.com/?q=Casa+Vrutz+CDMX" target="_blank" rel="noopener noreferrer" className="bg-[#272727] hover:bg-red-900/40 border border-[#3f3f3f] hover:border-red-500 text-slate-200 px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1">
+                📦 Casa Vrutz (1 PM)
+              </a>
+            </div>
           </header>
 
-          {/* Navegación por Pestañas */}
           <div className="bg-[#0f0f0f] border-b border-[#272727] px-6 py-2 sticky top-0 z-10 backdrop-blur-md bg-opacity-90">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
               <div className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
@@ -303,6 +311,9 @@
 
               {activeTab === 'tareas' && (
                 <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={addNewTask} className="px-3.5 py-1 bg-red-600 hover:bg-red-500 text-white rounded-full text-xs font-black transition-colors">
+                    + Nueva Tarea
+                  </button>
                   <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
                     <span className="text-[11px] text-slate-400 px-2 font-semibold">Estado:</span>
                     <button onClick={() => setStatusFilter('ALL')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'ALL' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>Todos</button>
@@ -321,11 +332,9 @@
             </div>
           </div>
 
-          {/* Área Principal */}
           <main className={`flex-1 p-6 max-w-7xl mx-auto w-full ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
             <div className={viewMode === 'mobile' ? 'mobile-frame bg-[#0f0f0f] p-4' : 'w-full'}>
 
-              {/* TAB 1: TAREAS EN TIEMPO REAL */}
               {activeTab === 'tareas' && (
                 <div className="space-y-6">
                   {Object.keys(grouped).map(groupTitle => (
@@ -342,13 +351,23 @@
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                         {grouped[groupTitle].map(item => (
                           <div key={item.id} className="bg-[#0f0f0f] border border-[#3f3f3f] p-4 rounded-xl flex flex-col justify-between hover:border-red-500 transition-all">
-                            <p className={`text-sm font-medium ${item.status === 'HECHO' ? 'line-through text-slate-500' : 'text-slate-100'}`}>
-                              {item.text}
-                            </p>
+                            <textarea
+                              rows="2"
+                              value={item.text}
+                              onChange={(e) => updateTaskField(item.id, 'text', e.target.value)}
+                              className={`bg-transparent text-sm font-medium focus:outline-none border-b border-transparent focus:border-red-500 resize-none w-full ${item.status === 'HECHO' ? 'line-through text-slate-500' : 'text-slate-100'}`}
+                            />
+
                             <div className="mt-3 flex items-center justify-between text-xs pt-3 border-t border-[#272727]">
-                              <span className="bg-[#1f1f1f] border border-[#3f3f3f] px-2 py-0.5 rounded text-[10px] text-slate-400 font-bold">{item.acq}</span>
+                              <input
+                                type="text"
+                                value={item.dept}
+                                onChange={(e) => updateTaskField(item.id, 'dept', e.target.value)}
+                                className="bg-[#1f1f1f] border border-[#3f3f3f] px-2 py-0.5 rounded text-[10px] text-red-400 font-extrabold w-24 focus:outline-none focus:border-red-500"
+                                title="Cambia el día/fase"
+                              />
                               <button
-                                onClick={() => updateItemStatus(item.id, item.status === 'HECHO' ? 'POR_HACER' : 'HECHO')}
+                                onClick={() => updateTaskField(item.id, 'status', item.status === 'HECHO' ? 'POR_HACER' : 'HECHO')}
                                 className={`px-3 py-1 rounded-lg text-xs font-bold border ${item.status === 'HECHO' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#1f1f1f] text-slate-300 border-[#3f3f3f]'}`}
                               >
                                 {item.status === 'HECHO' ? '✅ HECHO' : '⭕ POR HACER'}
@@ -362,14 +381,13 @@
                 </div>
               )}
 
-              {/* TAB 2: CHECKLIST DE CARGA DE EQUIPOS */}
               {activeTab === 'carga' && (
                 <div className="max-w-3xl mx-auto space-y-6">
                   <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl shadow-xl">
                     <div className="flex items-center justify-between mb-3">
                       <div>
                         <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">📦 Checklist de Equipos (Sincronizado Live)</h2>
-                        <p className="text-xs text-slate-400">Verifica cada ítem en set o transporte. Los cambios los ven todos al instante.</p>
+                        <p className="text-xs text-slate-400">Verifica cada ítem en set o transporte.</p>
                       </div>
                       <span className="text-3xl font-black text-red-400">{loadPercentage}%</span>
                     </div>
@@ -395,12 +413,11 @@
                 </div>
               )}
 
-              {/* TAB 3: REPORTES */}
               {activeTab === 'reportes' && (
                 <div className="max-w-3xl mx-auto space-y-6">
                   <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl">
                     <h2 className="text-lg font-black text-red-400 uppercase tracking-wide mb-1">📄 Generador de Reportes Rápidos</h2>
-                    <p className="text-xs text-slate-400">Copia el formato listo para enviar por WhatsApp al equipo de producción.</p>
+                    <p className="text-xs text-slate-400">Copia el formato listo para enviar por WhatsApp al equipo.</p>
                   </div>
 
                   {copiedNotice && (
@@ -409,31 +426,16 @@
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-[#3f3f3f] flex flex-col justify-between">
-                      <div>
-                        <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">1. Cronograma Live</h3>
-                        <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado actual del plan dividida por Viernes, Sábado y Domingo.</p>
-                      </div>
-                      <button onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
-                        Copiar Opción 1
-                      </button>
-                    </div>
-
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-[#3f3f3f] flex flex-col justify-between">
-                      <div>
-                        <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">2. Lista Equipos</h3>
-                        <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado de varas de luz, trípode, Cámara 360 y equipo BTS.</p>
-                      </div>
-                      <button onClick={() => copyToClipboard(getReportOption2(), 'Lista Equipos')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
-                        Copiar Opción 2
-                      </button>
-                    </div>
+                  <div className="grid grid-cols-1 border border-[#3f3f3f] bg-[#1f1f1f] p-5 rounded-2xl">
+                    <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">1. Cronograma Live</h3>
+                    <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado actual de tareas ordenado por días.</p>
+                    <button onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
+                      Copiar Cronograma
+                    </button>
                   </div>
                 </div>
               )}
 
-              {/* TAB 4: REEMBOLSOS GUILLE */}
               {activeTab === 'reembolsos' && (
                 <div className="max-w-3xl mx-auto space-y-6">
                   <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl flex items-center justify-between">
