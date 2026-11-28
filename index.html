@@ -8,7 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- React & ReactDOM -->
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react.production.min.js"></script>
   <!-- Babel for JSX -->
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <!-- SheetJS for Excel Import/Export -->
@@ -43,8 +43,8 @@
     }
 
     .kinetic-title {
-      letter-spacing: -0.05em;
-      line-height: 0.92;
+      letter-spacing: -0.04em;
+      line-height: 1.02;
     }
 
     /* Animación vanguardista tipo Obturador / Mask Reveal en blanco y negro */
@@ -65,6 +65,29 @@
 
     .animate-shutter {
       animation: shutterReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Animación al editar y guardar el llamado */
+    @keyframes callUpdateFlash {
+      0% {
+        clip-path: inset(0 100% 0 0);
+        transform: translateX(-14px);
+        opacity: 0.25;
+      }
+      45% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(4px);
+        opacity: 1;
+      }
+      100% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    .animate-call-update {
+      animation: callUpdateFlash 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
     }
 
     /* Bienvenida de primera vez: telón cinemático + grilla + revelado tipográfico */
@@ -195,7 +218,7 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect, useRef } = React;
+    const { useState, useEffect } = React;
 
     const firebaseConfig = {
       apiKey: "AIzaSyAwtqNketdR9o9RIr3Wpe3m1ytL5KjYTlQ",
@@ -288,7 +311,15 @@
       { id: '106', text: 'Cargadores y cables de luces/cámara', cat: 'Pre-producción / Prep', loaded: false }
     ];
 
-    function FirstVisitWelcome({ callName, viewMode, onFinish }) {
+    const DEFAULT_CALL_INFO = {
+      callName: 'Live Sessions',
+      callSubtitle: '1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session',
+      callDate: 'Sábado',
+      mainLocation: 'Pizzas del Perro Negro (Roma Norte), CDMX',
+      notes: 'Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS.'
+    };
+
+    function FirstVisitWelcome({ callName, callSubtitle, viewMode, onFinish }) {
       useEffect(() => {
         markFirstVisitWelcomeSeen();
         const timer = setTimeout(() => {
@@ -297,7 +328,7 @@
         return () => clearTimeout(timer);
       }, [onFinish]);
 
-      const displayCallName = (callName || 'LIVE SESSIONS').trim();
+      const displayCallName = (callName || 'Live Sessions').trim();
 
       return (
         <div
@@ -315,12 +346,12 @@
             <p className="welcome-rise-1 font-mono text-xs sm:text-sm uppercase tracking-[0.28em] text-[#ff4d1a] font-black">
               BIENVENIDO AL LLAMADO
             </p>
-            <h2 className="welcome-rise-2 kinetic-title text-4xl sm:text-7xl md:text-8xl font-black uppercase text-[#ece8df] break-words">
+            <h2 className="welcome-rise-2 kinetic-title text-4xl sm:text-6xl md:text-7xl font-black uppercase text-[#ece8df] break-words">
               {displayCallName}
             </h2>
             <div className="welcome-rule h-[2px] w-full max-w-md bg-[#ece8df]/35"></div>
-            <p className="welcome-rise-2 font-mono text-xs sm:text-sm text-[#ece8df]/80 max-w-xl">
-              Cronograma en vivo, carga de equipo, locaciones y caja operativa listos para rodar.
+            <p className="welcome-rise-2 font-mono text-xs sm:text-sm text-[#ece8df]/80 max-w-2xl">
+              {callSubtitle || 'Cronograma en vivo, carga de equipo, locaciones y caja operativa listos para rodar.'}
             </p>
           </div>
 
@@ -536,15 +567,9 @@
     }
 
     function App() {
-      const [callInfo, setCallInfo] = useState({
-        callName: 'Live Sessions',
-        callSummary: 'Perro Negro Roma Norte — 1 PM Casa Vrutz / 4 PM Perro Negro / 5 PM Grabación',
-        callDate: '',
-        mainLocation: '',
-        notes: ''
-      });
-
-      const [formDraft, setFormDraft] = useState(callInfo);
+      const [callInfo, setCallInfo] = useState(DEFAULT_CALL_INFO);
+      const [formDraft, setFormDraft] = useState(DEFAULT_CALL_INFO);
+      const [callAnimKey, setCallAnimKey] = useState(0);
       const [savedFeedback, setSavedFeedback] = useState(false);
 
       const [items, setItems] = useState([]);
@@ -569,7 +594,7 @@
       const [newCatName, setNewCatName] = useState('');
 
       useEffect(() => {
-        const cleanTitle = (callInfo.callName || 'LIVE SESSIONS').trim();
+        const cleanTitle = (callInfo.callName || 'Live Sessions').trim();
         document.title = `PRODUCCION — ${cleanTitle.toUpperCase()}`;
       }, [callInfo.callName]);
 
@@ -577,19 +602,22 @@
         const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
           if (doc.exists) {
             const data = doc.data();
+            const rawName = typeof data.callName === 'string' && data.callName.trim()
+              ? data.callName.trim()
+              : DEFAULT_CALL_INFO.callName;
             const merged = {
-              callName: typeof data.callName === 'string' && data.callName.trim()
-                ? data.callName
-                : (typeof data.projectTitle === 'string' && data.projectTitle.trim() ? data.projectTitle : 'Live Sessions'),
-              callSummary: typeof data.callSummary === 'string' ? data.callSummary : '',
-              callDate: typeof data.callDate === 'string' ? data.callDate : '',
-              mainLocation: typeof data.mainLocation === 'string' ? data.mainLocation : '',
-              notes: typeof data.notes === 'string' ? data.notes : ''
+              callName: rawName,
+              callSubtitle: typeof data.callSubtitle === 'string'
+                ? data.callSubtitle
+                : (typeof data.callSummary === 'string' ? data.callSummary : DEFAULT_CALL_INFO.callSubtitle),
+              callDate: typeof data.callDate === 'string' ? data.callDate : DEFAULT_CALL_INFO.callDate,
+              mainLocation: typeof data.mainLocation === 'string' ? data.mainLocation : DEFAULT_CALL_INFO.mainLocation,
+              notes: typeof data.notes === 'string' ? data.notes : DEFAULT_CALL_INFO.notes
             };
             setCallInfo(merged);
             setFormDraft(merged);
           } else {
-            db.collection('settings').doc('callsheet').set(callInfo, { merge: true });
+            db.collection('settings').doc('callsheet').set(DEFAULT_CALL_INFO, { merge: true });
           }
         });
 
@@ -651,13 +679,14 @@
         e.preventDefault();
         const normalized = {
           callName: (formDraft.callName || '').trim() || 'Live Sessions',
-          callSummary: (formDraft.callSummary || '').trim(),
+          callSubtitle: (formDraft.callSubtitle || '').trim(),
           callDate: (formDraft.callDate || '').trim(),
           mainLocation: (formDraft.mainLocation || '').trim(),
           notes: (formDraft.notes || '').trim()
         };
         setCallInfo(normalized);
         setFormDraft(normalized);
+        setCallAnimKey((prev) => prev + 1);
         db.collection('settings').doc('callsheet').set(normalized, { merge: true });
         setSavedFeedback(true);
         setTimeout(() => setSavedFeedback(false), 2400);
@@ -777,10 +806,11 @@
 
       const getReportOption1 = () => {
         let text = `CRONOGRAMA EN TIEMPO REAL — ${callInfo.callName}\n`;
-        if (callInfo.callSummary) text += `${callInfo.callSummary}\n`;
+        if (callInfo.callSubtitle) text += `${callInfo.callSubtitle}\n`;
         if (callInfo.callDate || callInfo.mainLocation) {
           text += `${[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}\n`;
         }
+        if (callInfo.notes) text += `Notas: ${callInfo.notes}\n`;
         text += `\n`;
 
         const groupKeys = [...new Set(items.map(i => i.dept))];
@@ -811,7 +841,7 @@
         XLSX.utils.book_append_sheet(wb, wsKanban, "Plan de Produccion");
         XLSX.utils.book_append_sheet(wb, wsCarga, "Equipos Carga");
         XLSX.utils.book_append_sheet(wb, wsReimb, "Gastos Guille");
-        XLSX.writeFile(wb, `${(callInfo.callName || 'Llamado').replace(/\s+/g, '_')}.xlsx`);
+        XLSX.writeFile(wb, `${(callInfo.callName || 'Live_Sessions').replace(/\s+/g, '_')}.xlsx`);
       };
 
       const getFilteredItems = () => {
@@ -847,6 +877,7 @@
           {showWelcome && (
             <FirstVisitWelcome
               callName={callInfo.callName}
+              callSubtitle={callInfo.callSubtitle}
               viewMode={viewMode}
               onFinish={() => setShowWelcome(false)}
             />
@@ -857,17 +888,17 @@
 
               <header className="pb-5 sm:pb-6 border-b-2 border-[#0d0d0e] min-w-0">
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 min-w-0">
-                  <div className="min-w-0">
+                  <div key={callAnimKey} className="min-w-0 flex-1 animate-call-update">
                     <div className="inline-flex items-center gap-2 bg-[#c8ff2e] text-[#0d0d0e] px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-widest mb-3 max-w-full">
                       <span className="w-2 h-2 rounded-full bg-[#ff4d1a] animate-ping shrink-0"></span>
                       <span className="truncate">LIVE TELEMETRY • {doneTasksCount}/{items.length} COMPLETADAS</span>
                     </div>
                     <h1 className="kinetic-title text-3xl sm:text-5xl lg:text-6xl font-black uppercase text-[#0d0d0e] break-words">
-                      {callInfo.callName || 'LIVE SESSIONS'}
+                      {callInfo.callName || 'Live Sessions'}
                     </h1>
-                    {callInfo.callSummary && (
-                      <p className="mt-2 text-sm sm:text-base font-extrabold text-[#0d0d0e]/85 whitespace-pre-wrap break-words">
-                        {callInfo.callSummary}
+                    {callInfo.callSubtitle && (
+                      <p className="mt-2 text-xs sm:text-sm font-bold text-[#0d0d0e]/85 whitespace-pre-wrap break-words leading-relaxed">
+                        {callInfo.callSubtitle}
                       </p>
                     )}
                     {(callInfo.callDate || callInfo.mainLocation) && (
@@ -879,6 +910,14 @@
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
+                      onClick={() => setActiveTab('llamado')}
+                      className={`px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                        activeTab === 'llamado' ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
+                      }`}
+                    >
+                      Configurar Llamado
+                    </button>
+                    <button
                       onClick={() => {
                         setShowLocationsManager(!showLocationsManager);
                         if (!showLocationsManager) setShowCategoriesManager(false);
@@ -887,7 +926,7 @@
                         showLocationsManager ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
                       }`}
                     >
-                      {showLocationsManager ? 'Cerrar Locaciones' : 'Editar Locaciones'}
+                      {showLocationsManager ? 'Cerrar Locaciones' : 'Locaciones'}
                     </button>
                     <button
                       onClick={() => {
@@ -898,7 +937,7 @@
                         showCategoriesManager ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
                       }`}
                     >
-                      {showCategoriesManager ? 'Cerrar Categorías' : 'Editar Categorías'}
+                      {showCategoriesManager ? 'Cerrar Categorías' : 'Categorías'}
                     </button>
                     <button
                       onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')}
@@ -1426,49 +1465,53 @@
                 </div>
               )}
 
-              {/* Vista 5: Formulario General del Llamado */}
+              {/* Vista 5: Formulario General del Llamado (Base del Proyecto) */}
               {activeTab === 'llamado' && (
                 <div className="mt-8 max-w-3xl mx-auto space-y-6 min-w-0 animate-shutter">
                   <div className="border-b-2 border-[#0d0d0e] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
-                        FICHA GENERAL DE PRODUCCIÓN
+                        BASE INICIAL DEL PROYECTO
                       </span>
                       <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
-                        DATOS DEL LLAMADO
+                        FICHA DEL LLAMADO
                       </h2>
                     </div>
                     {savedFeedback && (
                       <span className="px-3.5 py-1 rounded-full bg-[#00a878] text-white text-[10px] font-black uppercase tracking-wider">
-                        ACTUALIZADO EN VIVO ✓
+                        ANIMADO Y GUARDADO ✓
                       </span>
                     )}
                   </div>
 
+                  <p className="text-sm font-bold text-zinc-700">
+                    Define la información base del llamado. El nombre del llamado alimenta el título principal, la pestaña y la bienvenida; el subtítulo de abajo lleva los horarios y puntos clave.
+                  </p>
+
                   <form onSubmit={handleSaveCallInfo} className="space-y-5 min-w-0">
                     <div>
                       <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
-                        NOMBRE DEL LLAMADO (ACTUALIZA TÍTULO, PESTAÑA Y BIENVENIDA)
+                        NOMBRE DEL LLAMADO
                       </label>
                       <input
                         type="text"
                         required
                         value={formDraft.callName}
                         onChange={(e) => setFormDraft({ ...formDraft, callName: e.target.value })}
-                        placeholder="Ej. Live Sessions o El Cuartico"
+                        placeholder="Live Sessions"
                         className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-lg font-black text-[#0d0d0e] focus:outline-none"
                       />
                     </div>
 
                     <div>
                       <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
-                        RESUMEN / HORARIOS DEL LLAMADO
+                        SUBTÍTULO / HORARIOS Y SECUENCIA (DEBAJO DEL TÍTULO)
                       </label>
                       <textarea
                         rows={2}
-                        value={formDraft.callSummary}
-                        onChange={(e) => setFormDraft({ ...formDraft, callSummary: e.target.value })}
-                        placeholder="Ej. 1 PM Casa Vrutz / 4 PM Perro Negro / 5 PM Grabación"
+                        value={formDraft.callSubtitle}
+                        onChange={(e) => setFormDraft({ ...formDraft, callSubtitle: e.target.value })}
+                        placeholder="1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session"
                         className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
                       />
                     </div>
@@ -1476,13 +1519,13 @@
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
-                          FECHA / DÍAS DE LLAMADO
+                          FECHA / DÍA DE LLAMADO
                         </label>
                         <input
                           type="text"
                           value={formDraft.callDate}
                           onChange={(e) => setFormDraft({ ...formDraft, callDate: e.target.value })}
-                          placeholder="Ej. Sábado 28 Nov"
+                          placeholder="Sábado"
                           className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
                         />
                       </div>
@@ -1495,7 +1538,7 @@
                           type="text"
                           value={formDraft.mainLocation}
                           onChange={(e) => setFormDraft({ ...formDraft, mainLocation: e.target.value })}
-                          placeholder="Ej. Roma Norte, CDMX"
+                          placeholder="Pizzas del Perro Negro (Roma Norte), CDMX"
                           className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
                         />
                       </div>
@@ -1509,7 +1552,7 @@
                         rows={3}
                         value={formDraft.notes}
                         onChange={(e) => setFormDraft({ ...formDraft, notes: e.target.value })}
-                        placeholder="Indicaciones clave de acceso, estacionamiento, comida o logística..."
+                        placeholder="Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS."
                         className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-semibold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
                       />
                     </div>
