@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PRODUCCION — LIVE SESSION PERRO NEGRO</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- SheetJS for Excel Import/Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Firebase SDK (Compat version for single HTML CDN) -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+  <style>
+    body {
+      background-color: #0f0f0f;
+      color: #f1f1f1;
+    }
+    .mobile-frame {
+      max-width: 412px;
+      height: 840px;
+      border: 12px solid #272727;
+      border-radius: 36px;
+      overflow-y: auto;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Configuración oficial de tu proyecto Firebase produccion-live
+    const firebaseConfig = {
+      apiKey: "AIzaSyAwtqNketdR9o9RIr3Wpe3m1ytL5KjYTlQ",
+      authDomain: "produccion-live.firebaseapp.com",
+      projectId: "produccion-live",
+      storageBucket: "produccion-live.firebasestorage.app",
+      messagingSenderId: "519037642025",
+      appId: "1:519037642025:web:efb9fa8b01bda8e3544338"
+    };
+
+    // Inicializar Firebase
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    const db = firebase.firestore();
+
+    const INITIAL_ITEMS = [
+      { id: '1', text: 'Recoger equipos en Rental (Metro Tacubaya)', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
+      { id: '2', text: 'Revisar 2 varas de luz en rental', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
+      { id: '3', text: 'Revisar 1 trípode de luz en rental', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
+      { id: '4', text: 'Revisar Cámara 360 + accesorios', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
+      { id: '5', text: 'Trasladar equipo a Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Transporte' },
+      { id: '6', text: 'Cargar baterías de luces y cámara 360', status: 'POR_HACER', prio: 2, dept: 'Viernes', acq: 'Estudio' },
+      { id: '7', text: 'Llegada a Estudio Valle de Cortés para cargar todo', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Estudio' },
+      { id: '8', text: '4:00 PM: Llegada a Pizzas del Perro Negro (Roma Norte)', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Locación' },
+      { id: 9, text: 'Montaje de 2 varas de luz + trípode', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
+      { id: 10, text: 'Setup y posición de Cámara 360', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
+      { id: 11, text: 'Preparar cámara personal para fotos Backstage (BTS)', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Personal' },
+      { id: 12, text: '5:00 PM: Inicio de grabación Live Session', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Rodaje' },
+      { id: 13, text: 'Operación y asistencia de luces en vivo', status: 'POR_HACER', prio: 2, dept: 'Sábado', acq: 'Producción' },
+      { id: 14, text: 'Embalaje total post-grabar y regreso a Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Sábado', acq: 'Transporte' },
+      { id: 15, text: 'Recoger equipo en Estudio Valle de Cortés', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Estudio' },
+      { id: 16, text: 'Regresar equipos a Rental en Metro Tacubaya', status: 'POR_HACER', prio: 1, dept: 'Domingo', acq: 'Rental' }
+    ];
+
+    const INITIAL_LOAD_ITEMS = [
+      { id: '101', text: '2 Varas de luz (Light sticks)', cat: 'Rental Tacubaya', loaded: false },
+      { id: '102', text: '1 Trípode de luz', cat: 'Rental Tacubaya', loaded: false },
+      { id: '103', text: '1 Cámara 360 + memorias + montajes', cat: 'Rental Tacubaya', loaded: false },
+      { id: '104', text: 'Cámara personal BTS + Lentes', cat: 'Equipo Guille', loaded: false },
+      { id: '105', text: 'Baterías extra + Tarjetas SD', cat: 'Equipo Guille', loaded: false },
+      { id: '106', text: 'Cargadores y cables de luces/cámara', cat: 'General', loaded: false }
+    ];
+
+    function App() {
+      const [projectTitle, setProjectTitle] = useState('Live Session — Perro Negro Roma Norte (Llegada 4 PM / Grabación 5 PM)');
+      const [items, setItems] = useState([]);
+      const [loadItems, setLoadItems] = useState([]);
+      const [reimbursements, setReimbursements] = useState([]);
+      const [activeTab, setActiveTab] = useState('tareas');
+      const [groupBy, setGroupBy] = useState('dept');
+      const [statusFilter, setStatusFilter] = useState('ALL');
+      const [viewMode, setViewMode] = useState('desktop');
+      const [copiedNotice, setCopiedNotice] = useState('');
+
+      // Suscripciones en Tiempo Real con Firebase Firestore
+      useEffect(() => {
+        // 1. Escuchar Configuración Global / Título / Hora de llamado
+        const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
+          if (doc.exists && doc.data().projectTitle) {
+            setProjectTitle(doc.data().projectTitle);
+          } else {
+            db.collection('settings').doc('callsheet').set({ projectTitle });
+          }
+        });
+
+        // 2. Escuchar Tareas en Tiempo Real
+        const unsubTasks = db.collection('tasks').onSnapshot(snapshot => {
+          if (snapshot.empty) {
+            INITIAL_ITEMS.forEach(item => db.collection('tasks').doc(String(item.id)).set(item));
+          } else {
+            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setItems(fetched);
+          }
+        });
+
+        // 3. Escuchar Carga de Equipos en Tiempo Real
+        const unsubLoad = db.collection('load_items').onSnapshot(snapshot => {
+          if (snapshot.empty) {
+            INITIAL_LOAD_ITEMS.forEach(item => db.collection('load_items').doc(String(item.id)).set(item));
+          } else {
+            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setLoadItems(fetched);
+          }
+        });
+
+        // 4. Escuchar Reembolsos en Tiempo Real
+        const unsubReimb = db.collection('reimbursements').onSnapshot(snapshot => {
+          const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          setReimbursements(fetched);
+        });
+
+        return () => {
+          unsubConfig();
+          unsubTasks();
+          unsubLoad();
+          unsubReimb();
+        };
+      }, []);
+
+      // Cambiar título / hora de llamado en tiempo real para todos
+      const handleTitleChange = (newTitle) => {
+        setProjectTitle(newTitle);
+        db.collection('settings').doc('callsheet').set({ projectTitle: newTitle }, { merge: true });
+      };
+
+      // Cambiar estado de tarea en tiempo real
+      const updateItemStatus = (id, newStatus) => {
+        db.collection('tasks').doc(String(id)).update({ status: newStatus });
+      };
+
+      // Cambiar checklist de equipos en tiempo real
+      const toggleLoadItem = (id, currentLoaded) => {
+        db.collection('load_items').doc(String(id)).update({ loaded: !currentLoaded });
+      };
+
+      // Agregar reembolso en tiempo real
+      const addReimbursement = (item, amount) => {
+        if (!item || !amount) return;
+        const newId = String(Date.now());
+        db.collection('reimbursements').doc(newId).set({
+          id: newId,
+          item,
+          amount: parseFloat(amount),
+          paidBy: 'Guille',
+          status: 'PENDIENTE',
+          date: new Date().toISOString().split('T')[0]
+        });
+      };
+
+      // Cambiar estado de reembolso
+      const toggleReimbStatus = (id, currentStatus) => {
+        const nextStatus = currentStatus === 'PENDIENTE' ? 'PAGADO' : 'PENDIENTE';
+        db.collection('reimbursements').doc(String(id)).update({ status: nextStatus });
+      };
+
+      const totalReimbursement = reimbursements.reduce((sum, r) => r.status === 'PENDIENTE' ? sum + r.amount : sum, 0);
+      const loadedCount = loadItems.filter(i => i.loaded).length;
+      const loadPercentage = loadItems.length ? Math.round((loadedCount / loadItems.length) * 100) : 0;
+
+      const getReportOption1 = () => {
+        let text = `1. CRONOGRAMA EN TIEMPO REAL - ${projectTitle}\n\n`;
+        const categories = [...new Set(items.map(i => i.dept))];
+        categories.forEach(cat => {
+          text += `**FASE: ${cat.toUpperCase()}**\n`;
+          items.filter(i => i.dept === cat).forEach(i => {
+            const isDone = i.status === 'HECHO';
+            text += `${isDone ? '~' + i.text + '~' : '[ ] ' + i.text}\n`;
+          });
+          text += "\n";
+        });
+        return text;
+      };
+
+      const getReportOption2 = () => {
+        let text = `2. CHECKLIST DE EQUIPOS - ${projectTitle}\n\n`;
+        loadItems.forEach(i => {
+          text += `- [${i.loaded ? '✓' : ' '}] ${i.text} (${i.cat})\n`;
+        });
+        return text;
+      };
+
+      const copyToClipboard = (text, typeName) => {
+        navigator.clipboard.writeText(text).then(() => {
+          setCopiedNotice(typeName);
+          setTimeout(() => setCopiedNotice(''), 3000);
+        });
+      };
+
+      const exportToExcel = () => {
+        const wb = XLSX.utils.book_new();
+        const wsKanban = XLSX.utils.json_to_sheet(items.map(i => ({ ID: i.id, Tarea: i.text, Estado: i.status, Fase: i.dept, Tipo: i.acq })));
+        const wsCarga = XLSX.utils.json_to_sheet(loadItems.map(l => ({ Ítem: l.text, Categoria: l.cat, Listo: l.loaded ? 'SÍ' : 'NO' })));
+        const wsReimb = XLSX.utils.json_to_sheet(reimbursements.map(r => ({ Ítem: r.item, Monto: r.amount, PagadoPor: r.paidBy, Estado: r.status, Fecha: r.date })));
+        
+        XLSX.utils.book_append_sheet(wb, wsKanban, "Plan de Produccion");
+        XLSX.utils.book_append_sheet(wb, wsCarga, "Equipos Carga");
+        XLSX.utils.book_append_sheet(wb, wsReimb, "Gastos Guille");
+        XLSX.writeFile(wb, "LiveSession_PerroNegro.xlsx");
+      };
+
+      const getFilteredItems = () => {
+        if (statusFilter === 'ALL') return items;
+        return items.filter(item => item.status === statusFilter);
+      };
+
+      const getGroupedItems = () => {
+        const filteredList = getFilteredItems();
+
+        if (groupBy === 'alpha') {
+          const sorted = [...filteredList].sort((a, b) => a.text.localeCompare(b.text, 'es', { sensitivity: 'base' }));
+          return { 'Orden Alfabético (A-Z)': sorted };
+        }
+
+        const groups = {};
+        filteredList.forEach(item => {
+          let key = 'Sin clasificar';
+          if (groupBy === 'dept') key = `Fase: ${item.dept}`;
+          else if (groupBy === 'prio') key = `Prioridad ${item.prio}`;
+          else if (groupBy === 'acq') key = `Vía: ${item.acq}`;
+
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(item);
+        });
+        return groups;
+      };
+
+      const grouped = getGroupedItems();
+
+      return (
+        <div className="flex flex-col min-h-screen bg-[#0f0f0f] text-slate-100 font-sans">
+          {/* Header con Estado en Vivo */}
+          <header className="bg-[#1f1f1f] border-b border-[#3f3f3f] px-6 py-4">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full bg-red-600 text-white font-extrabold flex items-center justify-center text-xl shadow-lg border-2 border-white">
+                  🎸
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-xl font-black tracking-wider text-white uppercase">PRODUCCION AUDIOVISUAL</h1>
+                    <span className="bg-emerald-500 text-black text-[10px] font-extrabold px-2 py-0.5 rounded flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-black animate-pulse"></span> LIVE SYNC
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={projectTitle}
+                    onChange={(e) => handleTitleChange(e.target.value)}
+                    className="bg-transparent text-sm font-semibold text-red-400 focus:outline-none border-b border-dashed border-red-500/50 hover:border-red-500 w-full max-w-xl transition-colors mt-0.5"
+                    title="Haz clic para modificar la hora del llamado o el título en tiempo real para todos"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')} className="px-3.5 py-1.5 bg-[#272727] hover:bg-[#383838] border border-[#3f3f3f] rounded-full text-xs font-semibold text-slate-200 transition-colors">
+                  📱 {viewMode === 'desktop' ? 'Vista Móvil' : 'Vista Desktop'}
+                </button>
+                <button onClick={exportToExcel} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-full text-xs font-bold text-white transition-colors flex items-center gap-1.5">
+                  <span>📊</span> Exportar a Excel
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Navegación por Pestañas */}
+          <div className="bg-[#0f0f0f] border-b border-[#272727] px-6 py-2 sticky top-0 z-10 backdrop-blur-md bg-opacity-90">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+              <div className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
+                <button onClick={() => setActiveTab('tareas')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'tareas' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
+                  📋 Cronograma & Tareas
+                </button>
+                <button onClick={() => setActiveTab('carga')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'carga' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
+                  📦 Carga & Equipos ({loadedCount}/{loadItems.length})
+                </button>
+                <button onClick={() => setActiveTab('reportes')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'reportes' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
+                  📄 Menú Reportes
+                </button>
+                <button onClick={() => setActiveTab('reembolsos')} className={`px-5 py-2 rounded-lg text-sm font-bold transition-all border-b-2 ${activeTab === 'reembolsos' ? 'border-red-500 text-red-400 bg-[#1f1f1f]' : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#1f1f1f]'}`}>
+                  💳 Reembolsos (${totalReimbursement.toFixed(2)})
+                </button>
+              </div>
+
+              {activeTab === 'tareas' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
+                    <span className="text-[11px] text-slate-400 px-2 font-semibold">Estado:</span>
+                    <button onClick={() => setStatusFilter('ALL')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'ALL' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>Todos</button>
+                    <button onClick={() => setStatusFilter('POR_HACER')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'POR_HACER' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>⭕ Pendientes</button>
+                    <button onClick={() => setStatusFilter('HECHO')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${statusFilter === 'HECHO' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>✅ Hecho</button>
+                  </div>
+
+                  <div className="flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-full border border-[#3f3f3f]">
+                    <span className="text-[11px] text-slate-400 px-2 font-semibold">Agrupar:</span>
+                    <button onClick={() => setGroupBy('dept')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'dept' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>📅 Día/Fase</button>
+                    <button onClick={() => setGroupBy('prio')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'prio' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>⚡ Prioridad</button>
+                    <button onClick={() => setGroupBy('alpha')} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${groupBy === 'alpha' ? 'bg-red-600 text-white' : 'text-slate-300 hover:bg-[#272727]'}`}>🔤 A-Z</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Área Principal */}
+          <main className={`flex-1 p-6 max-w-7xl mx-auto w-full ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
+            <div className={viewMode === 'mobile' ? 'mobile-frame bg-[#0f0f0f] p-4' : 'w-full'}>
+
+              {/* TAB 1: TAREAS EN TIEMPO REAL */}
+              {activeTab === 'tareas' && (
+                <div className="space-y-6">
+                  {Object.keys(grouped).map(groupTitle => (
+                    <div key={groupTitle} className="bg-[#1f1f1f] rounded-2xl p-5 border border-[#3f3f3f] shadow-lg">
+                      <div className="flex justify-between items-center mb-4 border-b border-[#3f3f3f] pb-3">
+                        <h2 className="text-base font-black text-red-400 tracking-wider uppercase flex items-center gap-2">
+                          <span>▶</span> {groupTitle}
+                        </h2>
+                        <span className="text-xs bg-[#272727] text-slate-200 px-3 py-1 rounded-full font-bold border border-[#3f3f3f]">
+                          {grouped[groupTitle].length} ítems
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {grouped[groupTitle].map(item => (
+                          <div key={item.id} className="bg-[#0f0f0f] border border-[#3f3f3f] p-4 rounded-xl flex flex-col justify-between hover:border-red-500 transition-all">
+                            <p className={`text-sm font-medium ${item.status === 'HECHO' ? 'line-through text-slate-500' : 'text-slate-100'}`}>
+                              {item.text}
+                            </p>
+                            <div className="mt-3 flex items-center justify-between text-xs pt-3 border-t border-[#272727]">
+                              <span className="bg-[#1f1f1f] border border-[#3f3f3f] px-2 py-0.5 rounded text-[10px] text-slate-400 font-bold">{item.acq}</span>
+                              <button
+                                onClick={() => updateItemStatus(item.id, item.status === 'HECHO' ? 'POR_HACER' : 'HECHO')}
+                                className={`px-3 py-1 rounded-lg text-xs font-bold border ${item.status === 'HECHO' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#1f1f1f] text-slate-300 border-[#3f3f3f]'}`}
+                              >
+                                {item.status === 'HECHO' ? '✅ HECHO' : '⭕ POR HACER'}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* TAB 2: CHECKLIST DE CARGA DE EQUIPOS */}
+              {activeTab === 'carga' && (
+                <div className="max-w-3xl mx-auto space-y-6">
+                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl shadow-xl">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">📦 Checklist de Equipos (Sincronizado Live)</h2>
+                        <p className="text-xs text-slate-400">Verifica cada ítem en set o transporte. Los cambios los ven todos al instante.</p>
+                      </div>
+                      <span className="text-3xl font-black text-red-400">{loadPercentage}%</span>
+                    </div>
+                    <div className="w-full bg-[#0f0f0f] h-3.5 rounded-full overflow-hidden border border-[#3f3f3f]">
+                      <div className="bg-red-600 h-full transition-all duration-500" style={{ width: `${loadPercentage}%` }}></div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#1f1f1f] border border-[#3f3f3f] rounded-2xl divide-y divide-[#272727] overflow-hidden">
+                    {loadItems.map(item => (
+                      <div key={item.id} onClick={() => toggleLoadItem(item.id, item.loaded)} className={`p-4 flex items-center justify-between cursor-pointer transition-colors ${item.loaded ? 'bg-red-950/20' : 'hover:bg-[#272727]'}`}>
+                        <div className="flex items-center gap-3.5">
+                          <input type="checkbox" checked={item.loaded} readOnly className="w-5 h-5 accent-red-600 rounded cursor-pointer" />
+                          <div>
+                            <p className={`text-sm font-bold ${item.loaded ? 'line-through text-slate-500' : 'text-slate-100'}`}>{item.text}</p>
+                            <span className="text-[10px] text-slate-400 bg-[#0f0f0f] px-2 py-0.5 rounded border border-[#3f3f3f] mt-1 inline-block font-semibold">{item.cat}</span>
+                          </div>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${item.loaded ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-[#272727] text-slate-400 border border-[#3f3f3f]'}`}>{item.loaded ? '✓ EMPACADO' : 'PENDIENTE'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: REPORTES */}
+              {activeTab === 'reportes' && (
+                <div className="max-w-3xl mx-auto space-y-6">
+                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl">
+                    <h2 className="text-lg font-black text-red-400 uppercase tracking-wide mb-1">📄 Generador de Reportes Rápidos</h2>
+                    <p className="text-xs text-slate-400">Copia el formato listo para enviar por WhatsApp al equipo de producción.</p>
+                  </div>
+
+                  {copiedNotice && (
+                    <div className="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 p-3 rounded-xl text-xs font-bold text-center">
+                      ¡Copiado al portapapeles: {copiedNotice}!
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-[#3f3f3f] flex flex-col justify-between">
+                      <div>
+                        <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">1. Cronograma Live</h3>
+                        <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado actual del plan dividida por Viernes, Sábado y Domingo.</p>
+                      </div>
+                      <button onClick={() => copyToClipboard(getReportOption1(), 'Cronograma Completo')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
+                        Copiar Opción 1
+                      </button>
+                    </div>
+
+                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-[#3f3f3f] flex flex-col justify-between">
+                      <div>
+                        <h3 className="font-extrabold text-sm text-red-400 mb-2 uppercase">2. Lista Equipos</h3>
+                        <p className="text-xs text-slate-400 leading-relaxed mb-4">Estado de varas de luz, trípode, Cámara 360 y equipo BTS.</p>
+                      </div>
+                      <button onClick={() => copyToClipboard(getReportOption2(), 'Lista Equipos')} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider">
+                        Copiar Opción 2
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 4: REEMBOLSOS GUILLE */}
+              {activeTab === 'reembolsos' && (
+                <div className="max-w-3xl mx-auto space-y-6">
+                  <div className="bg-[#1f1f1f] border border-red-500/40 p-6 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <h2 className="text-lg font-black text-red-400 uppercase tracking-wide">Gastos Personales (Reembolsos Guille)</h2>
+                      <p className="text-xs text-slate-400">Control compartido de gastos operativos pagados de bolsillo.</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs text-slate-400 block font-bold">Total Pendiente</span>
+                      <span className="text-3xl font-black text-red-400">${totalReimbursement.toFixed(2)} MXN</span>
+                    </div>
+                  </div>
+
+                  <form onSubmit={(e) => {
+                    e.preventDefault();
+                    addReimbursement(e.target.item.value, e.target.amount.value);
+                    e.target.reset();
+                  }} className="bg-[#1f1f1f] p-4 rounded-2xl border border-[#3f3f3f] flex gap-3">
+                    <input name="item" required placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pila)" className="flex-1 bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-red-500" />
+                    <input name="amount" type="number" step="0.01" required placeholder="Monto ($)" className="w-32 bg-[#0f0f0f] border border-[#3f3f3f] rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-red-500" />
+                    <button type="submit" className="bg-red-600 hover:bg-red-500 text-white font-black px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider">
+                      + Agregar
+                    </button>
+                  </form>
+
+                  <div className="bg-[#1f1f1f] rounded-2xl border border-[#3f3f3f] divide-y divide-[#272727] overflow-hidden">
+                    {reimbursements.map(r => (
+                      <div key={r.id} className="p-4 flex items-center justify-between">
+                        <div>
+                          <p className="font-bold text-sm text-slate-100">{r.item}</p>
+                          <span className="text-xs text-slate-400">{r.date} • Pagado por {r.paidBy}</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="font-extrabold text-red-400">${r.amount.toFixed(2)} MXN</span>
+                          <button
+                            onClick={() => toggleReimbStatus(r.id, r.status)}
+                            className={`px-3 py-1 rounded-full text-xs font-black ${r.status === 'PENDIENTE' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'}`}
+                          >
+                            {r.status}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
