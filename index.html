@@ -22,8 +22,16 @@
       --ink: #0d0d0e;
       --signal: #ff4d1a;
       --acid: #c8ff2e;
-      --pulse: #8b5cf6;
       --done: #00a878;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      max-width: 100vw;
+      overflow-x: clip;
     }
 
     body {
@@ -72,15 +80,18 @@
     }
 
     .mobile-frame {
+      width: 100%;
       max-width: 412px;
-      height: 820px;
-      border: 12px solid #0d0d0e;
-      border-radius: 42px;
+      height: min(820px, calc(100vh - 150px));
+      min-height: 460px;
+      border: 10px solid #0d0d0e;
+      border-radius: 36px;
       overflow-y: auto;
+      overflow-x: hidden;
       background-color: var(--void);
       background-image: radial-gradient(rgba(13, 13, 14, 0.14) 1px, transparent 1px);
       background-size: 18px 18px;
-      box-shadow: 0 28px 60px rgba(13, 13, 14, 0.35);
+      box-shadow: 0 24px 50px rgba(13, 13, 14, 0.32);
     }
   </style>
 </head>
@@ -88,7 +99,7 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect } = React;
+    const { useState, useEffect, useRef } = React;
 
     const firebaseConfig = {
       apiKey: "AIzaSyAwtqNketdR9o9RIr3Wpe3m1ytL5KjYTlQ",
@@ -104,34 +115,28 @@
     }
     const db = firebase.firestore();
 
-    const LOCATIONS = [
-      {
-        label: 'Perro Negro Roma',
-        icon: '🍕',
-        query: 'Pizzas del Perro Negro Roma Norte CDMX'
-      },
-      {
-        label: 'Rental Tacubaya',
-        icon: '🎥',
-        query: 'Metro Tacubaya Ciudad de Mexico'
-      },
-      {
-        label: 'Estudio Valle de Cortés',
-        icon: '🏠',
-        query: 'Valle de Cortes Ciudad de Mexico'
-      },
-      {
-        label: 'Casa Vrutz (1 PM)',
-        icon: '📦',
-        query: 'Casa Vrutz Ciudad de Mexico'
-      }
+    const detectInitialViewMode = () => {
+      if (typeof window === 'undefined') return 'desktop';
+      const ua = navigator.userAgent || '';
+      const isMobileUA = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+      const isNarrowViewport = window.innerWidth < 768;
+      return (isMobileUA || isNarrowViewport) ? 'mobile' : 'desktop';
+    };
+
+    const INITIAL_LOCATIONS = [
+      { id: 'loc-1', label: 'Perro Negro Roma', icon: '📍', address: '' },
+      { id: 'loc-2', label: 'Rental Tacubaya', icon: '📍', address: '' },
+      { id: 'loc-3', label: 'Estudio Valle de Cortés', icon: '📍', address: '' },
+      { id: 'loc-4', label: 'Casa Vrutz (1 PM)', icon: '📍', address: '' }
     ];
 
-    const getMapsUrl = (query) =>
-      `https://maps.google.com/?q=${encodeURIComponent(query)}`;
+    const hasRealAddress = (loc) => Boolean(loc && typeof loc.address === 'string' && loc.address.trim().length > 0);
 
-    const getUberUrl = (query) =>
-      `https://m.uber.com/ul/?action=setPickup&dropoff[formatted_address]=${encodeURIComponent(query)}`;
+    const getMapsUrl = (address) =>
+      `https://maps.google.com/?q=${encodeURIComponent(address.trim())}`;
+
+    const getUberUrl = (address) =>
+      `https://m.uber.com/ul/?action=setPickup&dropoff[formatted_address]=${encodeURIComponent(address.trim())}`;
 
     const INITIAL_ITEMS = [
       { id: '1', text: 'Recoger equipos en Rental (Metro Tacubaya)', status: 'POR_HACER', prio: 1, dept: 'Viernes', acq: 'Rental' },
@@ -161,6 +166,40 @@
       { id: '106', text: 'Cargadores y cables de luces/cámara', cat: 'General', loaded: false }
     ];
 
+    function WrappedCallsheetTextarea({ value, onChange }) {
+      const textareaRef = useRef(null);
+
+      const resizeTextarea = () => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+      };
+
+      useEffect(() => {
+        resizeTextarea();
+      }, [value]);
+
+      useEffect(() => {
+        window.addEventListener('resize', resizeTextarea);
+        return () => window.removeEventListener('resize', resizeTextarea);
+      }, []);
+
+      return (
+        <textarea
+          ref={textareaRef}
+          rows={2}
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            resizeTextarea();
+          }}
+          className="w-full min-w-0 bg-transparent text-base sm:text-xl font-extrabold tracking-tight text-[#0d0d0e] border-b border-dashed border-[#0d0d0e]/40 focus:border-[#ff4d1a] focus:outline-none py-1.5 resize-none whitespace-pre-wrap break-words leading-snug block"
+          title="Editar título / hora de llamado en vivo"
+        />
+      );
+    }
+
     function StreamTaskLine({ indexNumber, item, onUpdateField, onToggleStatus, onDeleteTask }) {
       const [localText, setLocalText] = useState(item.text);
 
@@ -178,28 +217,28 @@
       const formattedIndex = String(indexNumber + 1).padStart(2, '0');
 
       return (
-        <div className="stream-row py-3.5 px-2 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
+        <div className="stream-row py-3.5 px-1.5 sm:px-4 flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
+          <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
             <span className="font-mono text-xs sm:text-sm font-black tracking-tighter text-zinc-500 pt-1 sm:pt-0 select-none shrink-0">
               /{formattedIndex}
             </span>
 
-            <input
-              type="text"
+            <textarea
+              rows={2}
               value={localText}
               onChange={(e) => setLocalText(e.target.value)}
               onBlur={handleBlur}
-              className={`bg-transparent text-sm sm:text-base font-bold tracking-tight focus:outline-none border-b border-transparent focus:border-[#ff4d1a] w-full py-0.5 ${
+              className={`bg-transparent text-sm sm:text-base font-bold tracking-tight focus:outline-none border-b border-transparent focus:border-[#ff4d1a] w-full min-w-0 py-0.5 resize-none whitespace-pre-wrap break-words leading-snug ${
                 isDone ? 'line-through text-zinc-400' : 'text-[#0d0d0e]'
               }`}
             />
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-2 pl-8 sm:pl-0 shrink-0">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pl-7 sm:pl-0 shrink-0">
             <select
               value={item.dept}
               onChange={(e) => onUpdateField(item.id, 'dept', e.target.value)}
-              className="bg-transparent hover:bg-[#0d0d0e] hover:text-[#c8ff2e] text-[#0d0d0e] border border-[#0d0d0e]/30 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-wider focus:outline-none cursor-pointer transition-colors"
+              className="bg-transparent hover:bg-[#0d0d0e] hover:text-[#c8ff2e] text-[#0d0d0e] border border-[#0d0d0e]/30 rounded-full px-4 py-1.5 text-[11px] font-black uppercase tracking-wider focus:outline-none cursor-pointer transition-colors"
             >
               <option value="Viernes">Viernes</option>
               <option value="Sábado">Sábado</option>
@@ -211,7 +250,7 @@
 
             <button
               onClick={() => onToggleStatus(item.id, item.status)}
-              className={`rounded-full px-3.5 py-1 text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+              className={`rounded-full px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
                 isDone
                   ? 'bg-[#00a878] text-white'
                   : 'bg-[#0d0d0e] text-[#f5f2eb] hover:bg-[#ff4d1a]'
@@ -222,8 +261,67 @@
 
             <button
               onClick={() => onDeleteTask(item.id)}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-500 hover:text-white hover:bg-[#ff4d1a] text-xs font-black transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-white hover:bg-[#ff4d1a] text-xs font-black transition-colors cursor-pointer shrink-0"
               title="Eliminar tarea"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    function EditableLocationRow({ loc, onSaveLocation, onDeleteLocation }) {
+      const [label, setLabel] = useState(loc.label || '');
+      const [address, setAddress] = useState(loc.address || '');
+
+      useEffect(() => {
+        setLabel(loc.label || '');
+        setAddress(loc.address || '');
+      }, [loc.label, loc.address]);
+
+      const persistChanges = () => {
+        const cleanLabel = label.trim() || 'Locación sin nombre';
+        const cleanAddress = address.trim();
+        if (cleanLabel !== loc.label || cleanAddress !== (loc.address || '')) {
+          onSaveLocation(loc.id, { label: cleanLabel, address: cleanAddress });
+        }
+      };
+
+      return (
+        <div className="py-3.5 px-1 sm:px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#0d0d0e]/15 min-w-0">
+          <div className="flex flex-col sm:flex-row gap-2.5 flex-1 min-w-0">
+            <input
+              type="text"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              onBlur={persistChanges}
+              placeholder="Nombre de locación"
+              className="sm:w-52 min-w-0 bg-transparent border-b border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-sm font-black text-[#0d0d0e]"
+            />
+            <textarea
+              rows={1}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onBlur={persistChanges}
+              placeholder="Escribe la dirección exacta aquí..."
+              className="flex-1 min-w-0 bg-transparent border-b border-dashed border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-sm font-semibold text-[#0d0d0e] resize-none whitespace-pre-wrap break-words"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={persistChanges}
+              className="px-3.5 py-1.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              Guardar
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteLocation(loc.id)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-white hover:bg-[#ff4d1a] text-xs font-black transition-colors cursor-pointer"
+              title="Borrar locación"
             >
               ×
             </button>
@@ -235,16 +333,20 @@
     function App() {
       const [projectTitle, setProjectTitle] = useState('Live Session — Perro Negro Roma Norte (1 PM Casa Vrutz / 4 PM Perro Negro / 5 PM Grabación)');
       const [items, setItems] = useState([]);
+      const [locations, setLocations] = useState([]);
       const [loadItems, setLoadItems] = useState([]);
       const [reimbursements, setReimbursements] = useState([]);
       const [activeTab, setActiveTab] = useState('tareas');
       const [groupBy, setGroupBy] = useState('dept');
       const [statusFilter, setStatusFilter] = useState('ALL');
-      const [viewMode, setViewMode] = useState('desktop');
+      const [viewMode, setViewMode] = useState(detectInitialViewMode);
       const [copiedNotice, setCopiedNotice] = useState('');
       const [showNewTaskModal, setShowNewTaskModal] = useState(false);
       const [newTaskText, setNewTaskText] = useState('');
       const [newTaskDay, setNewTaskDay] = useState('Sábado');
+      const [showLocationsManager, setShowLocationsManager] = useState(false);
+      const [newLocLabel, setNewLocLabel] = useState('');
+      const [newLocAddress, setNewLocAddress] = useState('');
 
       useEffect(() => {
         const unsubConfig = db.collection('settings').doc('callsheet').onSnapshot(doc => {
@@ -252,6 +354,16 @@
             setProjectTitle(doc.data().projectTitle);
           } else {
             db.collection('settings').doc('callsheet').set({ projectTitle }, { merge: true });
+          }
+        });
+
+        const unsubLocations = db.collection('locations').onSnapshot(snapshot => {
+          if (snapshot.empty) {
+            INITIAL_LOCATIONS.forEach(loc => db.collection('locations').doc(String(loc.id)).set(loc, { merge: true }));
+          } else {
+            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            fetched.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+            setLocations(fetched);
           }
         });
 
@@ -280,6 +392,7 @@
 
         return () => {
           unsubConfig();
+          unsubLocations();
           unsubTasks();
           unsubLoad();
           unsubReimb();
@@ -289,6 +402,28 @@
       const handleTitleChange = (newTitle) => {
         setProjectTitle(newTitle);
         db.collection('settings').doc('callsheet').set({ projectTitle: newTitle }, { merge: true });
+      };
+
+      const handleAddLocation = (e) => {
+        e.preventDefault();
+        if (!newLocLabel.trim()) return;
+        const id = `loc-${Date.now()}`;
+        db.collection('locations').doc(id).set({
+          id,
+          label: newLocLabel.trim(),
+          icon: '📍',
+          address: newLocAddress.trim()
+        }, { merge: true });
+        setNewLocLabel('');
+        setNewLocAddress('');
+      };
+
+      const handleSaveLocation = (id, updates) => {
+        db.collection('locations').doc(String(id)).set(updates, { merge: true });
+      };
+
+      const handleDeleteLocation = (id) => {
+        db.collection('locations').doc(String(id)).delete();
       };
 
       const updateTaskField = (id, field, value) => {
@@ -410,95 +545,165 @@
       const grouped = getGroupedItems();
 
       return (
-        <div className="min-h-screen w-full">
-          <main className={`max-w-6xl mx-auto px-4 sm:px-8 pt-6 ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
-            <div className={viewMode === 'mobile' ? 'mobile-frame p-4' : 'w-full'}>
+        <div className="min-h-screen w-full max-w-full overflow-x-clip">
+          <main className={`max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-5 sm:pt-6 min-w-0 ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
+            <div className={viewMode === 'mobile' ? 'mobile-frame p-3.5 sm:p-4' : 'w-full min-w-0'}>
 
-              {/* Encabezado Tipográfico Asimétrico */}
-              <header className="pb-6 border-b-2 border-[#0d0d0e]">
-                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                  <div>
-                    <div className="inline-flex items-center gap-2 bg-[#c8ff2e] text-[#0d0d0e] px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-widest mb-3">
-                      <span className="w-2 h-2 rounded-full bg-[#ff4d1a] animate-ping"></span>
-                      <span>LIVE TELEMETRY • {doneTasksCount}/{items.length} COMPLETADAS</span>
+              <header className="pb-5 sm:pb-6 border-b-2 border-[#0d0d0e] min-w-0">
+                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 min-w-0">
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-2 bg-[#c8ff2e] text-[#0d0d0e] px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-widest mb-3 max-w-full">
+                      <span className="w-2 h-2 rounded-full bg-[#ff4d1a] animate-ping shrink-0"></span>
+                      <span className="truncate">LIVE TELEMETRY • {doneTasksCount}/{items.length} COMPLETADAS</span>
                     </div>
-                    <h1 className="kinetic-title text-4xl sm:text-6xl font-black uppercase text-[#0d0d0e]">
+                    <h1 className="kinetic-title text-3xl sm:text-5xl lg:text-6xl font-black uppercase text-[#0d0d0e] break-words">
                       LIVE<span className="text-[#ff4d1a]">//</span>SESSION
                     </h1>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => setShowLocationsManager(!showLocationsManager)}
+                      className={`px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                        showLocationsManager ? 'bg-[#ff4d1a] text-white' : 'hover:bg-[#0d0d0e] hover:text-[#ece8df]'
+                      }`}
+                    >
+                      {showLocationsManager ? 'Cerrar Locaciones' : 'Editar Locaciones'}
+                    </button>
                     <button
                       onClick={() => setViewMode(viewMode === 'desktop' ? 'mobile' : 'desktop')}
-                      className="px-4 py-2 rounded-full border border-[#0d0d0e] text-xs font-black uppercase tracking-wider hover:bg-[#0d0d0e] hover:text-[#ece8df] transition-colors cursor-pointer"
+                      className="px-3.5 sm:px-4 py-2 rounded-full border border-[#0d0d0e] text-[11px] sm:text-xs font-black uppercase tracking-wider hover:bg-[#0d0d0e] hover:text-[#ece8df] transition-colors cursor-pointer"
                     >
-                      {viewMode === 'desktop' ? 'Móvil' : 'Desktop'}
+                      {viewMode === 'desktop' ? 'Vista Móvil' : 'Vista Desktop'}
                     </button>
                     <button
                       onClick={exportToExcel}
-                      className="px-4 py-2 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-xs font-black uppercase tracking-wider hover:bg-[#ff4d1a] hover:text-white transition-colors cursor-pointer"
+                      className="px-3.5 sm:px-4 py-2 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[11px] sm:text-xs font-black uppercase tracking-wider hover:bg-[#ff4d1a] hover:text-white transition-colors cursor-pointer"
                     >
                       ↓ XLSX
                     </button>
                   </div>
                 </div>
 
-                {/* Campo editable en vivo del llamado */}
-                <div className="mt-5">
+                {/* Campo editable en vivo del llamado con text wrap completo */}
+                <div className="mt-5 min-w-0">
                   <label className="block font-mono text-[10px] uppercase tracking-widest text-zinc-500 mb-1">
                     LLAMADO ACTIVO / EDICIÓN EN VIVO
                   </label>
-                  <input
-                    type="text"
+                  <WrappedCallsheetTextarea
                     value={projectTitle}
-                    onChange={(e) => handleTitleChange(e.target.value)}
-                    className="w-full bg-transparent text-base sm:text-xl font-extrabold tracking-tight text-[#0d0d0e] border-b border-dashed border-[#0d0d0e]/40 focus:border-[#ff4d1a] focus:outline-none py-1.5"
-                    title="Editar título / hora de llamado en vivo"
+                    onChange={handleTitleChange}
                   />
                 </div>
 
-                {/* Rutas espaciales: Maps + Uber */}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                {/* Pills de locaciones: si no hay dirección puesta en la app, el clic no hace nada */}
+                <div className="mt-4 flex flex-wrap items-center gap-2 min-w-0">
                   <span className="font-mono text-[10px] font-black uppercase tracking-widest text-zinc-500 mr-1">
                     LOCACIONES →
                   </span>
-                  {LOCATIONS.map((loc) => (
-                    <div
-                      key={loc.label}
-                      className="inline-flex items-center rounded-full border border-[#0d0d0e]/35 bg-[#ece8df]/80 overflow-hidden text-xs"
-                    >
-                      <a
-                        href={getMapsUrl(loc.query)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1 font-bold text-[#0d0d0e] hover:bg-[#c8ff2e] transition-colors flex items-center gap-1"
+                  {locations.map((loc) => {
+                    const ready = hasRealAddress(loc);
+                    return (
+                      <div
+                        key={loc.id}
+                        className={`inline-flex items-center rounded-full border overflow-hidden text-xs max-w-full ${
+                          ready ? 'border-[#0d0d0e]/35 bg-[#ece8df]/80' : 'border-[#0d0d0e]/20 bg-[#ece8df]/40 opacity-75'
+                        }`}
                       >
-                        <span>{loc.icon}</span>
-                        <span>{loc.label}</span>
-                      </a>
-                      <a
-                        href={getUberUrl(loc.query)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-1 font-mono text-[10px] font-black uppercase bg-[#0d0d0e] text-[#f5f2eb] hover:bg-[#ff4d1a] transition-colors"
-                        title={`Ver tarifa y ruta en Uber hacia ${loc.label}`}
-                      >
-                        UBER ↗
-                      </a>
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!ready) return;
+                            window.open(getMapsUrl(loc.address), '_blank', 'noopener,noreferrer');
+                          }}
+                          className={`px-3 py-1.5 font-bold text-[#0d0d0e] flex items-center gap-1 min-w-0 ${
+                            ready ? 'hover:bg-[#c8ff2e] cursor-pointer' : 'cursor-default'
+                          }`}
+                          title={ready ? `Maps: ${loc.address}` : 'Sin dirección guardada'}
+                        >
+                          <span className="shrink-0">{loc.icon || '📍'}</span>
+                          <span className="truncate">{loc.label}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!ready) return;
+                            window.open(getUberUrl(loc.address), '_blank', 'noopener,noreferrer');
+                          }}
+                          className={`px-2.5 py-1.5 font-mono text-[10px] font-black uppercase transition-colors shrink-0 ${
+                            ready
+                              ? 'bg-[#0d0d0e] text-[#f5f2eb] hover:bg-[#ff4d1a] cursor-pointer'
+                              : 'bg-[#0d0d0e]/20 text-zinc-500 cursor-default'
+                          }`}
+                          title={ready ? `Uber hacia: ${loc.address}` : 'Sin dirección guardada'}
+                        >
+                          UBER ↗
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
+
+                {/* Panel editable de locaciones y direcciones (todos con el link pueden agregar/editar) */}
+                {showLocationsManager && (
+                  <div className="mt-5 p-3.5 sm:p-5 border-2 border-[#0d0d0e] bg-[#ece8df] min-w-0">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#0d0d0e]/20 pb-2 mb-3">
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] break-words">
+                        // LOCACIONES Y DIRECCIONES (EN VIVO PARA TODOS)
+                      </span>
+                      <span className="font-mono text-[10px] text-zinc-600 shrink-0">
+                        {locations.length} locaciones
+                      </span>
+                    </div>
+
+                    <form onSubmit={handleAddLocation} className="flex flex-col sm:flex-row gap-2.5 pb-4 border-b border-[#0d0d0e]/20 min-w-0">
+                      <input
+                        type="text"
+                        required
+                        value={newLocLabel}
+                        onChange={(e) => setNewLocLabel(e.target.value)}
+                        placeholder="Nombre (ej. Perro Negro Roma)"
+                        className="sm:w-52 min-w-0 bg-transparent border-b border-[#0d0d0e] focus:border-[#ff4d1a] focus:outline-none py-1.5 text-sm font-bold text-[#0d0d0e]"
+                      />
+                      <input
+                        type="text"
+                        value={newLocAddress}
+                        onChange={(e) => setNewLocAddress(e.target.value)}
+                        placeholder="Dirección (si la dejas vacía, el botón no hará nada)"
+                        className="flex-1 min-w-0 bg-transparent border-b border-dashed border-[#0d0d0e] focus:border-[#ff4d1a] focus:outline-none py-1.5 text-sm font-semibold text-[#0d0d0e]"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+                      >
+                        + Agregar Locación
+                      </button>
+                    </form>
+
+                    <div className="min-w-0">
+                      {locations.map((loc) => (
+                        <EditableLocationRow
+                          key={loc.id}
+                          loc={loc}
+                          onSaveLocation={handleSaveLocation}
+                          onDeleteLocation={handleDeleteLocation}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </header>
 
               {/* Controles de flujo cuando está activa la vista de Tareas */}
               {activeTab === 'tareas' && (
-                <div className="py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#0d0d0e]/15">
+                <div className="py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#0d0d0e]/15 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {['ALL', 'POR_HACER', 'HECHO'].map((st) => (
                       <button
                         key={st}
                         onClick={() => setStatusFilter(st)}
-                        className={`px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
                           statusFilter === st
                             ? 'bg-[#ff4d1a] text-white'
                             : 'text-zinc-600 hover:text-[#0d0d0e]'
@@ -510,10 +715,10 @@
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <button
                         onClick={() => setGroupBy('dept')}
-                        className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
                           groupBy === 'dept' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
                         }`}
                       >
@@ -521,7 +726,7 @@
                       </button>
                       <button
                         onClick={() => setGroupBy('prio')}
-                        className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
                           groupBy === 'prio' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
                         }`}
                       >
@@ -529,7 +734,7 @@
                       </button>
                       <button
                         onClick={() => setGroupBy('alpha')}
-                        className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
                           groupBy === 'alpha' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
                         }`}
                       >
@@ -567,13 +772,13 @@
                       </button>
                     </div>
 
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
                       required
                       value={newTaskText}
                       onChange={(e) => setNewTaskText(e.target.value)}
                       placeholder="Ej. Checar varas de luz antes de salir..."
-                      className="w-full bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-base font-bold text-[#0d0d0e] focus:outline-none"
+                      className="w-full bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-base font-bold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
                     />
 
                     <div>
@@ -606,19 +811,19 @@
 
               {/* Vista 1: Cronograma / Tareas en flujo tipográfico */}
               {activeTab === 'tareas' && (
-                <div className="mt-6 space-y-10">
+                <div className="mt-6 space-y-10 min-w-0">
                   {Object.keys(grouped).map((groupTitle) => (
-                    <section key={groupTitle}>
+                    <section key={groupTitle} className="min-w-0">
                       <div className="flex items-baseline justify-between gap-4 pb-2 border-b-2 border-[#0d0d0e]">
-                        <h2 className="kinetic-title text-2xl sm:text-4xl font-black uppercase text-[#0d0d0e]">
+                        <h2 className="kinetic-title text-2xl sm:text-4xl font-black uppercase text-[#0d0d0e] break-words">
                           {groupTitle}
                         </h2>
-                        <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] shrink-0">
                           [{grouped[groupTitle].length}]
                         </span>
                       </div>
 
-                      <div className="divide-y divide-[#0d0d0e]/15">
+                      <div className="divide-y divide-[#0d0d0e]/15 min-w-0">
                         {grouped[groupTitle].map((item, idx) => (
                           <StreamTaskLine
                             key={item.id}
@@ -637,7 +842,7 @@
 
               {/* Vista 2: Carga & Equipos */}
               {activeTab === 'carga' && (
-                <div className="mt-8 max-w-4xl mx-auto space-y-8">
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0">
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
                     <div>
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
@@ -659,20 +864,20 @@
                     ></div>
                   </div>
 
-                  <div className="divide-y divide-[#0d0d0e]/20 border-b border-[#0d0d0e]/20">
+                  <div className="divide-y divide-[#0d0d0e]/20 border-b border-[#0d0d0e]/20 min-w-0">
                     {loadItems.map((item, idx) => (
                       <div
                         key={item.id}
                         onClick={() => toggleLoadItem(item.id, item.loaded)}
-                        className="py-4 px-3 flex items-center justify-between gap-4 hover:bg-[#0d0d0e]/5 transition-colors cursor-pointer"
+                        className="py-4 px-2 sm:px-3 flex items-center justify-between gap-3 sm:gap-4 hover:bg-[#0d0d0e]/5 transition-colors cursor-pointer min-w-0"
                       >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <span className="font-mono text-xs font-black text-zinc-500">
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                          <span className="font-mono text-xs font-black text-zinc-500 shrink-0">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
                           <div className="min-w-0">
                             <p
-                              className={`text-sm sm:text-base font-extrabold truncate ${
+                              className={`text-sm sm:text-base font-extrabold break-words ${
                                 item.loaded ? 'line-through text-zinc-400' : 'text-[#0d0d0e]'
                               }`}
                             >
@@ -685,7 +890,7 @@
                         </div>
 
                         <span
-                          className={`px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shrink-0 ${
+                          className={`px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wider shrink-0 ${
                             item.loaded
                               ? 'bg-[#00a878] text-white'
                               : 'bg-[#0d0d0e] text-[#c8ff2e]'
@@ -701,7 +906,7 @@
 
               {/* Vista 3: Reportes */}
               {activeTab === 'reportes' && (
-                <div className="mt-8 max-w-3xl mx-auto space-y-6">
+                <div className="mt-8 max-w-3xl mx-auto space-y-6 min-w-0">
                   <div className="border-b-2 border-[#0d0d0e] pb-4">
                     <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
                       DESPACHO DIRECTO
@@ -733,7 +938,7 @@
 
               {/* Vista 4: Reembolsos */}
               {activeTab === 'reembolsos' && (
-                <div className="mt-8 max-w-4xl mx-auto space-y-8">
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0">
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
                     <div>
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
@@ -759,13 +964,13 @@
                       addReimbursement(e.target.item.value, e.target.amount.value);
                       e.target.reset();
                     }}
-                    className="flex flex-col sm:flex-row gap-3 pb-4 border-b border-[#0d0d0e]/20"
+                    className="flex flex-col sm:flex-row gap-3 pb-4 border-b border-[#0d0d0e]/20 min-w-0"
                   >
                     <input
                       name="item"
                       required
                       placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pilas)"
-                      className="flex-1 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                      className="flex-1 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
                     />
                     <input
                       name="amount"
@@ -773,7 +978,7 @@
                       step="0.01"
                       required
                       placeholder="Monto ($)"
-                      className="w-full sm:w-36 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-mono font-bold text-[#0d0d0e] focus:outline-none"
+                      className="w-full sm:w-36 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-mono font-bold text-[#0d0d0e] focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -783,16 +988,16 @@
                     </button>
                   </form>
 
-                  <div className="divide-y divide-[#0d0d0e]/20 border-b border-[#0d0d0e]/20">
+                  <div className="divide-y divide-[#0d0d0e]/20 border-b border-[#0d0d0e]/20 min-w-0">
                     {reimbursements.map(r => (
-                      <div key={r.id} className="py-4 px-2 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="font-extrabold text-sm sm:text-base text-[#0d0d0e]">{r.item}</p>
+                      <div key={r.id} className="py-4 px-2 flex flex-wrap items-center justify-between gap-3 min-w-0">
+                        <div className="min-w-0">
+                          <p className="font-extrabold text-sm sm:text-base text-[#0d0d0e] break-words">{r.item}</p>
                           <span className="font-mono text-[11px] text-zinc-600">
                             {r.date} • {r.paidBy}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 shrink-0">
                           <span className="font-mono font-black text-sm text-[#0d0d0e]">
                             ${r.amount.toFixed(2)} MXN
                           </span>
@@ -820,7 +1025,7 @@
           <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 floating-dock rounded-full px-2 py-1.5 flex items-center gap-1 sm:gap-2 max-w-[95vw] overflow-x-auto">
             <button
               onClick={() => setActiveTab('tareas')}
-              className={`px-3.5 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'tareas' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
               }`}
             >
@@ -828,7 +1033,7 @@
             </button>
             <button
               onClick={() => setActiveTab('carga')}
-              className={`px-3.5 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'carga' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
               }`}
             >
@@ -836,7 +1041,7 @@
             </button>
             <button
               onClick={() => setActiveTab('reportes')}
-              className={`px-3.5 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'reportes' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
               }`}
             >
@@ -844,7 +1049,7 @@
             </button>
             <button
               onClick={() => setActiveTab('reembolsos')}
-              className={`px-3.5 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'reembolsos' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
               }`}
             >
