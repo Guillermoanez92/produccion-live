@@ -47,14 +47,34 @@
       line-height: 0.92;
     }
 
+    /* Animación vanguardista tipo Obturador / Mask Reveal en blanco y negro */
+    @keyframes shutterReveal {
+      0% {
+        clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+        opacity: 0.3;
+      }
+      50% {
+        clip-path: polygon(0 0, 60% 0, 40% 100%, 0 100%);
+        opacity: 0.8;
+      }
+      100% {
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+        opacity: 1;
+      }
+    }
+
+    .animate-shutter {
+      animation: shutterReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
     .stream-row {
       position: relative;
       border-bottom: 1px solid rgba(13, 13, 14, 0.22);
-      transition: background-color 0.18s ease, transform 0.18s ease;
+      transition: background-color 0.14s steps(2, jump-none);
     }
 
     .stream-row:hover {
-      background-color: rgba(255, 77, 26, 0.07);
+      background-color: rgba(255, 77, 26, 0.08);
     }
 
     .stream-row::before {
@@ -65,7 +85,7 @@
       bottom: 0;
       width: 0px;
       background-color: var(--signal);
-      transition: width 0.16s ease;
+      transition: width 0.12s steps(2, jump-none);
     }
 
     .stream-row:hover::before {
@@ -547,7 +567,7 @@
       return (
         <div className="min-h-screen w-full max-w-full overflow-x-clip">
           <main className={`max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-5 sm:pt-6 min-w-0 ${viewMode === 'mobile' ? 'flex justify-center' : ''}`}>
-            <div className={viewMode === 'mobile' ? 'mobile-frame p-3.5 sm:p-4' : 'w-full min-w-0'}>
+            <div className={viewMode === 'mobile' ? 'mobile-frame p-3.5 sm:p-4 animate-shutter' : 'w-full min-w-0 animate-shutter'}>
 
               <header className="pb-5 sm:pb-6 border-b-2 border-[#0d0d0e] min-w-0">
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 min-w-0">
@@ -647,7 +667,7 @@
 
                 {/* Panel editable de locaciones y direcciones (todos con el link pueden agregar/editar) */}
                 {showLocationsManager && (
-                  <div className="mt-5 p-3.5 sm:p-5 border-2 border-[#0d0d0e] bg-[#ece8df] min-w-0">
+                  <div className="mt-5 p-3.5 sm:p-5 border-2 border-[#0d0d0e] bg-[#ece8df] min-w-0 animate-shutter">
                     <div className="flex items-center justify-between gap-2 border-b border-[#0d0d0e]/20 pb-2 mb-3">
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] break-words">
                         // LOCACIONES Y DIRECCIONES (EN VIVO PARA TODOS)
@@ -757,7 +777,7 @@
                 <div className="fixed inset-0 bg-[#0d0d0e]/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
                   <form
                     onSubmit={handleCreateTask}
-                    className="w-full max-w-md bg-[#ece8df] border-2 border-[#0d0d0e] p-6 rounded-3xl shadow-[12px_12px_0px_#ff4d1a] space-y-4"
+                    className="w-full max-w-md bg-[#ece8df] border-2 border-[#0d0d0e] p-6 rounded-3xl shadow-[12px_12px_0px_#ff4d1a] space-y-4 animate-shutter"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
@@ -811,7 +831,7 @@
 
               {/* Vista 1: Cronograma / Tareas en flujo tipográfico */}
               {activeTab === 'tareas' && (
-                <div className="mt-6 space-y-10 min-w-0">
+                <div className="mt-6 space-y-10 min-w-0 animate-shutter">
                   {Object.keys(grouped).map((groupTitle) => (
                     <section key={groupTitle} className="min-w-0">
                       <div className="flex items-baseline justify-between gap-4 pb-2 border-b-2 border-[#0d0d0e]">
@@ -842,7 +862,7 @@
 
               {/* Vista 2: Carga & Equipos */}
               {activeTab === 'carga' && (
-                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0">
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0 animate-shutter">
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
                     <div>
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
@@ -906,7 +926,7 @@
 
               {/* Vista 3: Reportes */}
               {activeTab === 'reportes' && (
-                <div className="mt-8 max-w-3xl mx-auto space-y-6 min-w-0">
+                <div className="mt-8 max-w-3xl mx-auto space-y-6 min-w-0 animate-shutter">
                   <div className="border-b-2 border-[#0d0d0e] pb-4">
                     <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
                       DESPACHO DIRECTO
@@ -938,7 +958,7 @@
 
               {/* Vista 4: Reembolsos */}
               {activeTab === 'reembolsos' && (
-                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0">
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0 animate-shutter">
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
                     <div>
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
