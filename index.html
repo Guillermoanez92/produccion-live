@@ -134,15 +134,6 @@
       .task-row { grid-template-columns: minmax(0, 1fr) auto 220px auto auto; grid-template-areas: "main edit cat status del"; }
       .task-edit, .task-del { align-self: center; }
     }
-    .scroll-tape { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(72px + env(safe-area-inset-bottom)); width: min(calc(100% - 24px), 380px); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 3px 12px 6px; background: var(--acid); color: var(--ink); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); text-align: left; cursor: pointer; }
-    .tape-number { font-size: 28px; line-height: 1; font-weight: 900; letter-spacing: -0.07em; font-variant-numeric: tabular-nums; }
-    .tape-copy { display: flex; flex-direction: column; border-left: 2px solid var(--ink); padding-left: 12px; min-width: 0; }
-    .tape-kicker { font-family: monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; }
-    .tape-next { font-size: 12px; font-weight: 900; text-transform: uppercase; line-height: 1.2; overflow-wrap: anywhere; }
-    .tape-arrow { font-size: 20px; font-weight: 900; line-height: 1; }
-    .tape-ticks { grid-column: 1 / -1; display: flex; gap: 2px; margin-top: 3px; height: 3px; }
-    .tape-ticks i { flex: 1; min-width: 0; background: rgba(13, 13, 14, 0.22); }
-    .tape-ticks i.seen { background: var(--ink); }
 
     .location-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 8px; }
 
@@ -159,6 +150,7 @@
       header button, .task-row button, .task-row select, .touch-target { min-height: 44px; }
       .task-edit, .task-del { width: 40px; }
       .task-cat, .task-status { min-height: 44px; }
+      .task-row button.time-chip { min-height: 32px; height: 32px; }
     }
 
     .no-scrollbar { scrollbar-width: none; }
@@ -302,8 +294,9 @@
       return null;
     }
 
-    // Indicador fijo (sin animación): se actualiza al deslizar y desaparece al llegar al final.
-    function ScrollTape({ active }) {
+    // Cuenta las tareas que quedan abajo de la pantalla. Ya no flota encima de la lista:
+    // el número va dentro del botón "Tareas" del riel y tocarlo baja la pantalla.
+    function useTasksBelow(active) {
       const [info, setInfo] = useState(null);
 
       useEffect(() => {
@@ -336,29 +329,156 @@
         };
       }, [active]);
 
-      if (!info) return null;
-      const jump = () => {
-        const frame = document.querySelector('.mobile-frame');
-        const height = frame ? frame.clientHeight : window.innerHeight;
-        (frame || window).scrollBy({ top: height * 0.65, behavior: 'smooth' });
-      };
-
-      return (
-        <button type="button" onClick={jump} className="scroll-tape" aria-label={`Quedan ${info.left} tareas abajo. Bajar.`}>
-          <span className="tape-number">{String(info.left).padStart(2, '0')}</span>
-          <span className="tape-copy">
-            <span className="tape-kicker">{info.left === 1 ? 'tarea' : 'tareas'} abajo</span>
-            <span className="tape-next">{info.next}</span>
-          </span>
-          <span className="tape-arrow" aria-hidden="true">↓</span>
-          <span className="tape-ticks" aria-hidden="true">
-            {Array.from({ length: info.total }, (_, i) => (
-              <i key={i} className={i < info.total - info.left ? 'seen' : ''}></i>
-            ))}
-          </span>
-        </button>
-      );
+      return info;
     }
+
+    const scrollDownSome = () => {
+      const frame = document.querySelector('.mobile-frame');
+      const height = frame ? frame.clientHeight : window.innerHeight;
+      (frame || window).scrollBy({ top: height * 0.65, behavior: 'smooth' });
+    };
+
+    // ---------- Horas ----------
+    // Guardamos la hora como "HH:MM" (24 h). Si una tarea vieja no tiene hora pero su texto
+    // empieza con "1:00 PM: ...", la leemos del texto sin escribir nada en la base.
+    const parseClock = (raw) => {
+      const s = String(raw || '').toLowerCase().replace(/\s+/g, ' ');
+      const re = /(^|[^\d:])(\d{1,2})(?:[:.h](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?|hrs?)?(?![\d])/g;
+      for (const m of s.matchAll(re)) {
+        let h = Number(m[2]);
+        const min = m[3] ? Number(m[3]) : 0;
+        const suffix = (m[4] || '').replace(/[\s.]/g, '');
+        if (!m[3] && !suffix) continue; // un número suelto ("2 varas") no es hora
+        if (!m[3] && suffix.startsWith('h')) continue; // "3 hrs de grabación" es duración, no hora
+        if (suffix.startsWith('p') && h < 12) h += 12;
+        if (suffix.startsWith('a') && h === 12) h = 0;
+        if (h > 23 || min > 59) continue;
+        return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+      }
+      return '';
+    };
+
+    // Detecta una hora al inicio del texto: "1:00 PM: ...", "7am llegada", "18:00 wrap".
+    const LEADING_TIME = /^\s*(\d{1,2}(?::\d{2})?)(\s*(?:a\.?\s?m\.?|p\.?\s?m\.?|hrs?)(?![a-záéíóúñ]))?(?!\d)\s*([:\-–]\s*)?/i;
+    const leadingTimeMatch = (text) => {
+      const m = String(text || '').match(LEADING_TIME);
+      if (!m) return null;
+      if (!m[2] && !m[1].includes(':')) return null; // "2 varas", "15 extras"
+      return m;
+    };
+
+    const taskTime = (item) => {
+      if (item && typeof item.time === 'string' && /^\d{2}:\d{2}$/.test(item.time)) return item.time;
+      const m = leadingTimeMatch(item?.text);
+      return m ? parseClock(`${m[1]}${m[2] || ''}`) : '';
+    };
+
+    const formatClock = (hhmm) => {
+      if (!hhmm) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${suffix}`;
+    };
+
+    // Quita "1:00 PM:" del inicio del texto cuando la hora ya vive en su propio campo.
+    const stripLeadingTime = (text) => {
+      const m = leadingTimeMatch(text);
+      return m ? String(text).slice(m[0].length) : String(text || '');
+    };
+
+    const byTimeThenId = (a, b) => {
+      const ta = taskTime(a), tb = taskTime(b);
+      if (ta && tb && ta !== tb) return ta.localeCompare(tb);
+      if (ta && !tb) return -1;
+      if (!ta && tb) return 1;
+      return byId(a, b);
+    };
+
+    const nowClock = () => {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
+    // ---------- Bandeja: notas sueltas -> tareas ----------
+    const normalize = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+    const CATEGORY_HINTS = [
+      { keys: ['uber', 'traslado', 'llegada', 'llegar', 'salida', 'salir', 'recoger', 'regresar', 'regreso', 'devolver', 'transporte', 'camioneta', 'van', 'taxi', 'buscar'], match: ['traslado', 'logistica'] },
+      { keys: ['luz', 'luces', 'ilumin', 'sonido', 'audio', 'micro', 'boom', 'lav', 'vara'], match: ['ilumin', 'sonido', 'luz', 'audio'] },
+      { keys: ['camara', 'foto', 'bts', 'lente', 'tripode cam', '360', 'tarjeta', 'sd'], match: ['camara', 'foto', 'bts'] },
+      { keys: ['grab', 'rodaje', 'toma', 'escena', 'accion', 'take', 'live session', 'ensayo'], match: ['rodaje', 'grabacion'] },
+      { keys: ['locacion', 'set', 'arte', 'montaje', 'montar', 'escenografia', 'utileria', 'vestuario', 'maquillaje'], match: ['locacion', 'arte', 'set'] },
+      { keys: ['wrap', 'embalaje', 'empacar', 'cierre', 'desmontar', 'desmontaje', 'limpiar'], match: ['cierre', 'wrap'] },
+      { keys: ['comprar', 'cargar', 'bateria', 'confirmar', 'revisar', 'checar', 'imprimir', 'guion', 'llamar', 'mandar', 'enviar'], match: ['pre-produccion', 'prep'] }
+    ];
+
+    const guessCategory = (text, categories) => {
+      const t = normalize(text);
+      const names = categories.map(c => ({ name: c.name, n: normalize(c.name) }));
+      // 1) Si la línea menciona el nombre de una categoría existente ("Viernes", "Audio"), gana esa.
+      const direct = names.find(c => c.n.split(/[^a-z0-9]+/).some(w => w.length > 3 && t.includes(w)));
+      if (direct) return direct.name;
+      // 2) Por palabras clave.
+      for (const hint of CATEGORY_HINTS) {
+        if (hint.keys.some(k => t.includes(k))) {
+          const found = names.find(c => hint.match.some(m => c.n.includes(m)));
+          if (found) return found.name;
+        }
+      }
+      return categories[0]?.name || 'General';
+    };
+
+    const FIELD_PATTERNS = [
+      { field: 'callName', re: /^(?:titulo|nombre|proyecto|llamado)\s*[:=]\s*(.+)$/i },
+      { field: 'callDate', re: /^(?:fecha|dia|día)\s*[:=]\s*(.+)$/i },
+      { field: 'mainLocation', re: /^(?:locacion|locación|lugar|location)\s*(?:principal)?\s*[:=]\s*(.+)$/i },
+      { field: 'notes', re: /^(?:nota|notas)\s*[:=]\s*(.+)$/i }
+    ];
+
+    const parseInbox = (raw, categories) => {
+      const fields = {};
+      const tasks = [];
+      String(raw || '').split(/\n+/).forEach((line, i) => {
+        const clean = line.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, '').trim();
+        if (!clean || clean.length < 3) return;
+        const fieldHit = FIELD_PATTERNS.find(p => p.re.test(normalize(clean)) || p.re.test(clean));
+        if (fieldHit) {
+          const m = clean.match(/[:=]\s*(.+)$/);
+          if (m) { fields[fieldHit.field] = m[1].trim(); return; }
+        }
+        const time = parseClock(clean);
+        tasks.push({
+          key: `${i}-${clean}`,
+          include: true,
+          text: ((t) => t.charAt(0).toUpperCase() + t.slice(1))(stripLeadingTime(clean.replace(/^(?:a las|@)\s*/i, '')) || clean),
+          time,
+          dept: guessCategory(clean, categories)
+        });
+      });
+      return { fields, tasks };
+    };
+
+    // ---------- Gente ----------
+    const ROLES = [
+      { id: 'PRINCIPAL', label: 'Principales' },
+      { id: 'SECUNDARIO', label: 'Secundarios' },
+      { id: 'EXTRA', label: 'Extras' },
+      { id: 'CREW', label: 'Crew / Producción' },
+      { id: 'CLIENTE', label: 'Cliente / Agencia' }
+    ];
+    const roleLabel = (id) => ROLES.find(r => r.id === id)?.label || 'Crew / Producción';
+    const personCount = (p) => Math.max(1, parseInt(p?.count, 10) || 1);
+    const phoneDigits = (phone) => String(phone || '').replace(/[^\d]/g, '');
+    const whatsappUrl = (phone) => {
+      let d = phoneDigits(phone);
+      if (d.length === 10) d = `52${d}`; // número de México sin lada de país
+      return `https://wa.me/${d}`;
+    };
+
+    // ---------- Caja ----------
+    const EXPENSE_CATEGORIES = ['Transporte', 'Talento / Extras', 'Comida', 'Equipo / Renta', 'Arte / Materiales', 'Otro'];
+    const expenseCategory = (r) => EXPENSE_CATEGORIES.includes(r?.category) ? r.category : 'Otro';
+    const money = (n) => `$${(Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
     const IS_PHONE = Math.min(window.screen.width, window.screen.height) < 600;
 
@@ -423,7 +543,8 @@
       callSubtitle: '1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session',
       callDate: 'Sábado',
       mainLocation: 'Pizzas del Perro Negro (Roma Norte), CDMX',
-      notes: 'Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS.'
+      notes: 'Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS.',
+      budget: 0
     };
 
     function FirstVisitWelcome({ callName, callSubtitle, viewMode, onFinish }) {
@@ -487,6 +608,18 @@
         setIsEditing(false);
       };
 
+      const [editingTime, setEditingTime] = useState(false);
+      const time = taskTime(item);
+      const saveTime = (value) => {
+        setEditingTime(false);
+        if (value === time) return;
+        onUpdateField(item.id, 'time', value || '');
+        // Si la hora venía escrita en el texto, la quitamos para no tenerla repetida.
+        if (stripLeadingTime(item.text) !== item.text && stripLeadingTime(item.text).trim()) {
+          onUpdateField(item.id, 'text', stripLeadingTime(item.text));
+        }
+      };
+
       const isDone = item.status === 'HECHO';
       const formattedIndex = String(indexNumber + 1).padStart(2, '0');
       const availableCategories = categories.some(c => c.name === item.dept)
@@ -499,6 +632,31 @@
             <span className="font-mono text-xs sm:text-sm font-black tracking-tighter text-zinc-500 pt-1 sm:pt-0 select-none shrink-0">
               /{formattedIndex}
             </span>
+
+            {editingTime ? (
+              <input
+                type="time"
+                autoFocus
+                defaultValue={time}
+                onBlur={(e) => saveTime(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditingTime(false); }}
+                aria-label="Hora de la tarea"
+                className="shrink-0 w-[104px] bg-transparent border-b-2 border-[#ff4d1a] font-mono text-xs font-black focus:outline-none"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingTime(true)}
+                title={time ? 'Cambiar hora' : 'Agregar hora'}
+                className={`time-chip shrink-0 mt-0.5 px-2 h-6 rounded-full font-mono text-[10px] font-black uppercase whitespace-nowrap cursor-pointer transition-colors ${
+                  time
+                    ? (isDone ? 'bg-zinc-300 text-zinc-600' : 'bg-[#0d0d0e] text-[#c8ff2e] hover:bg-[#ff4d1a] hover:text-white')
+                    : 'border border-dashed border-[#0d0d0e]/35 text-zinc-500 hover:border-[#ff4d1a] hover:text-[#ff4d1a]'
+                }`}
+              >
+                {time ? formatClock(time) : '+ hora'}
+              </button>
+            )}
 
             {isEditing ? (
               <div className="flex-1 min-w-0 space-y-1">
@@ -522,7 +680,7 @@
                 }`}
                 title="Toca para alternar Pendiente/Hecho"
               >
-                {item.text}
+                {time ? stripLeadingTime(item.text) : item.text}
               </p>
             )}
           </div>
@@ -690,6 +848,7 @@
       const [copiedNotice, setCopiedNotice] = useState('');
       const [showNewTaskModal, setShowNewTaskModal] = useState(false);
       const [newTaskText, setNewTaskText] = useState('');
+      const [newTaskTime, setNewTaskTime] = useState('');
       const [newTaskCategory, setNewTaskCategory] = useState('Rodaje / Grabación');
       const [quickNewCategoryName, setQuickNewCategoryName] = useState('');
       const [showLocationsManager, setShowLocationsManager] = useState(false);
@@ -701,7 +860,24 @@
       const [showMenu, setShowMenu] = useState(false);
       const [isOnline, setIsOnline] = useState(() => navigator.onLine);
       const [editingReimb, setEditingReimb] = useState(null);
+      const [people, setPeople] = useState([]);
+      const [inboxText, setInboxText] = useState('');
+      const [inboxPreview, setInboxPreview] = useState(null);
+      const [showInbox, setShowInbox] = useState(false);
+      const [openDoneGroups, setOpenDoneGroups] = useState({});
+      const [uberPrompt, setUberPrompt] = useState(null);
+      const [budgetDraft, setBudgetDraft] = useState('');
+      const [clock, setClock] = useState(nowClock);
+      const inboxDirty = React.useRef(false);
+      const inboxTimer = React.useRef(null);
+      const tasksBelow = useTasksBelow(!showWelcome && activeTab === 'tareas');
       const closeWelcome = useCallback(() => setShowWelcome(false), []);
+
+      // Reloj de la app: sirve para marcar lo atrasado y para escoger el próximo movimiento.
+      useEffect(() => {
+        const timer = setInterval(() => setClock(nowClock()), 30000);
+        return () => clearInterval(timer);
+      }, []);
 
       useEffect(() => {
         const onKey = (e) => {
@@ -709,6 +885,8 @@
           setShowMenu(false);
           setShowNewTaskModal(false);
           setEditingReimb(null);
+          setUberPrompt(null);
+          setShowInbox(false);
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -812,10 +990,12 @@
                 : (typeof data.callSummary === 'string' ? data.callSummary : DEFAULT_CALL_INFO.callSubtitle),
               callDate: typeof data.callDate === 'string' ? data.callDate : DEFAULT_CALL_INFO.callDate,
               mainLocation: typeof data.mainLocation === 'string' ? data.mainLocation : DEFAULT_CALL_INFO.mainLocation,
-              notes: typeof data.notes === 'string' ? data.notes : DEFAULT_CALL_INFO.notes
+              notes: typeof data.notes === 'string' ? data.notes : DEFAULT_CALL_INFO.notes,
+              budget: Number(data.budget) > 0 ? Number(data.budget) : 0
             };
             setCallInfo(merged);
             setFormDraft(merged);
+            setBudgetDraft(merged.budget ? String(merged.budget) : '');
           } else if (!doc.metadata.fromCache) {
             guard(db.collection('settings').doc('callsheet').set(DEFAULT_CALL_INFO, { merge: true }), 'crear la ficha');
           }
@@ -831,7 +1011,17 @@
             const fetched = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
             fetched.sort(byId);
             setReimbursements(fetched);
-          }, fail('los reembolsos'))
+          }, fail('los reembolsos')),
+          db.collection('people').onSnapshot(snapshot => {
+            const fetched = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+            fetched.sort(byId);
+            setPeople(fetched);
+          }, fail('la gente')),
+          // La bandeja de notas se comparte en vivo; no pisamos lo que estás escribiendo.
+          db.collection('settings').doc('inbox').onSnapshot(doc => {
+            if (inboxDirty.current) return;
+            setInboxText(doc.exists && typeof doc.data().text === 'string' ? doc.data().text : '');
+          }, fail('la bandeja'))
         ];
 
         return () => unsubs.forEach(unsub => unsub());
@@ -844,7 +1034,8 @@
           callSubtitle: (formDraft.callSubtitle || '').trim(),
           callDate: (formDraft.callDate || '').trim(),
           mainLocation: (formDraft.mainLocation || '').trim(),
-          notes: (formDraft.notes || '').trim()
+          notes: (formDraft.notes || '').trim(),
+          budget: Number(formDraft.budget) > 0 ? Number(formDraft.budget) : 0
         };
         setCallInfo(normalized);
         setFormDraft(normalized);
@@ -945,6 +1136,7 @@
         const newTask = {
           id: newId,
           text: newTaskText.trim(),
+          time: newTaskTime || parseClock(newTaskText.trim().slice(0, 12)) || '',
           status: 'POR_HACER',
           prio: 1,
           dept: finalCategory,
@@ -952,6 +1144,7 @@
         };
         guard(db.collection('tasks').doc(newId).set(newTask, { merge: true }), 'crear la tarea');
         setNewTaskText('');
+        setNewTaskTime('');
         setQuickNewCategoryName('');
         setShowNewTaskModal(false);
       };
@@ -960,18 +1153,133 @@
         guard(db.collection('load_items').doc(String(id)).set({ loaded: !currentLoaded }, { merge: true }), 'actualizar la carga');
       };
 
-      const addReimbursement = (item, amount, paidBy) => {
+      const addReimbursement = (item, amount, paidBy, category = 'Otro') => {
         const value = parseFloat(amount);
-        if (!item.trim() || !(value > 0)) return;
+        if (!String(item).trim() || !(value > 0)) return false;
         const newId = String(Date.now());
         guard(db.collection('reimbursements').doc(newId).set({
           id: newId,
-          item: item.trim(),
+          item: String(item).trim(),
           amount: value,
-          paidBy: paidBy.trim() || 'Guille',
+          paidBy: String(paidBy || '').trim() || 'Guille',
+          category: EXPENSE_CATEGORIES.includes(category) ? category : 'Otro',
           status: 'PENDIENTE',
           date: todayLocal()
         }, { merge: true }), 'agregar el gasto');
+        return true;
+      };
+
+      const saveBudget = (e) => {
+        e?.preventDefault?.();
+        const value = parseFloat(budgetDraft);
+        const budget = value > 0 ? value : 0;
+        if (budget === (callInfo.budget || 0)) return;
+        guard(db.collection('settings').doc('callsheet').set({ budget }, { merge: true }), 'guardar el presupuesto');
+      };
+
+      // ---------- Bandeja ----------
+      const changeInbox = (value) => {
+        setInboxText(value);
+        inboxDirty.current = true;
+        clearTimeout(inboxTimer.current);
+        inboxTimer.current = setTimeout(() => {
+          guard(db.collection('settings').doc('inbox').set({ text: value, updatedAt: Date.now() }, { merge: true }), 'guardar la bandeja')
+            .finally?.(() => { inboxDirty.current = false; });
+        }, 700);
+      };
+
+      const processInbox = () => {
+        const parsed = parseInbox(inboxText, categories);
+        if (!parsed.tasks.length && !Object.keys(parsed.fields).length) {
+          window.alert('No encontré nada que convertir. Escribe una idea o tarea por línea.');
+          return;
+        }
+        setInboxPreview({ ...parsed, applyFields: Object.keys(parsed.fields).length > 0 });
+      };
+
+      const updatePreviewTask = (key, changes) => {
+        setInboxPreview(prev => ({ ...prev, tasks: prev.tasks.map(t => t.key === key ? { ...t, ...changes } : t) }));
+      };
+
+      const commitInbox = () => {
+        if (!inboxPreview) return;
+        const chosen = inboxPreview.tasks.filter(t => t.include && t.text.trim());
+        const batch = db.batch();
+        const base = Date.now();
+        chosen.forEach((t, i) => {
+          const id = String(base + i);
+          batch.set(db.collection('tasks').doc(id), {
+            id,
+            text: t.text.trim(),
+            time: t.time || '',
+            status: 'POR_HACER',
+            prio: 1,
+            dept: t.dept || categories[0]?.name || 'General',
+            acq: 'Bandeja'
+          });
+        });
+        if (inboxPreview.applyFields && Object.keys(inboxPreview.fields).length) {
+          batch.set(db.collection('settings').doc('callsheet'), inboxPreview.fields, { merge: true });
+        }
+        guard(batch.commit(), 'agregar las tareas de la bandeja');
+        setInboxPreview(null);
+        if (window.confirm(`Listo: ${chosen.length} tareas agregadas. ¿Vaciar la bandeja?`)) changeInbox('');
+        setShowInbox(false);
+        goTab('tareas');
+      };
+
+      // Arma los horarios del subtítulo a partir de las tareas con hora.
+      const scheduleFromTasks = () => timedTasks.map(t => `${formatClock(taskTime(t))} ${stripLeadingTime(t.text)}`).join('\n');
+
+      // ---------- Gente ----------
+      const addPerson = (e) => {
+        e.preventDefault();
+        const f = (name) => e.target.elements.namedItem(name).value;
+        const name = f('name').trim();
+        if (!name) return;
+        const id = `p-${Date.now()}`;
+        guard(db.collection('people').doc(id).set({
+          id,
+          name,
+          role: f('role') || 'CREW',
+          count: personCount({ count: f('count') }),
+          callTime: f('callTime') || '',
+          phone: f('phone').trim(),
+          rate: parseFloat(f('rate')) > 0 ? parseFloat(f('rate')) : 0,
+          paid: false
+        }), 'agregar a la persona');
+        e.target.reset();
+      };
+
+      const updatePerson = (id, changes) => {
+        guard(db.collection('people').doc(String(id)).set(changes, { merge: true }), 'guardar a la persona');
+      };
+
+      const deletePerson = (p) => {
+        if (!window.confirm(`¿Quitar a "${p.name}" del llamado?`)) return;
+        guard(db.collection('people').doc(String(p.id)).delete(), 'quitar a la persona');
+      };
+
+      // Pasa el pago de talento a la Caja como gasto pendiente de reembolso.
+      const chargePerson = (p) => {
+        const total = (Number(p.rate) || 0) * personCount(p);
+        if (!(total > 0)) return;
+        const label = personCount(p) > 1 ? `${p.name} (${personCount(p)} × ${money(p.rate)})` : p.name;
+        if (!window.confirm(`¿Registrar ${money(total)} en Caja por "${label}"?`)) return;
+        addReimbursement(`Pago talento: ${label}`, total, 'Producción', 'Talento / Extras');
+        updatePerson(p.id, { paid: true });
+      };
+
+      const openUber = (loc) => {
+        window.open(getUberUrl(loc.address), '_blank', 'noopener,noreferrer');
+        setUberPrompt({ label: loc.label, amount: '', paidBy: 'Guille' });
+      };
+
+      const saveUberPrompt = (e) => {
+        e.preventDefault();
+        if (addReimbursement(`Uber a ${uberPrompt.label}`, uberPrompt.amount, uberPrompt.paidBy, 'Transporte')) {
+          setUberPrompt(null);
+        }
       };
 
       const saveReimbursement = (e) => {
@@ -981,7 +1289,8 @@
         guard(db.collection('reimbursements').doc(String(editingReimb.id)).update({
           item: editingReimb.item.trim(),
           amount: value,
-          paidBy: editingReimb.paidBy.trim() || 'Guille'
+          paidBy: editingReimb.paidBy.trim() || 'Guille',
+          category: EXPENSE_CATEGORIES.includes(editingReimb.category) ? editingReimb.category : 'Otro'
         }), 'guardar el gasto');
         setEditingReimb(null);
       };
@@ -1001,7 +1310,27 @@
       const loadPercentage = loadItems.length ? Math.round((loadedCount / loadItems.length) * 100) : 0;
       const doneTasksCount = items.filter(i => i.status === 'HECHO').length;
 
-      const nextPendingTask = items.find(i => i.status === 'POR_HACER');
+      // Próximo movimiento: si hay tareas con hora, la pendiente más temprana; si no, la primera pendiente.
+      const pendingSorted = items.filter(i => i.status === 'POR_HACER').sort(byTimeThenId);
+      const nextPendingTask = pendingSorted[0];
+      // "Atrasado" solo aplica si la fecha del llamado dice hoy (ej. "Sábado" un sábado, o "hoy").
+      const todayName = normalize(new Date().toLocaleDateString('es-MX', { weekday: 'long' }));
+      const callIsToday = /\bhoy\b/.test(normalize(callInfo.callDate)) || normalize(callInfo.callDate).includes(todayName);
+      const nextIsLate = Boolean(callIsToday && nextPendingTask && taskTime(nextPendingTask) && taskTime(nextPendingTask) < clock);
+      const timedTasks = items.filter(i => taskTime(i)).sort(byTimeThenId);
+
+      const totalPeople = people.reduce((sum, p) => sum + personCount(p), 0);
+      const peopleByRole = ROLES.map(r => ({ ...r, list: people.filter(p => (p.role || 'CREW') === r.id) }))
+        .map(r => ({ ...r, total: r.list.reduce((s, p) => s + personCount(p), 0) }));
+      const talentCost = people.reduce((sum, p) => sum + (Number(p.rate) || 0) * personCount(p), 0);
+
+      const totalSpent = reimbursements.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+      const budget = Number(callInfo.budget) || 0;
+      const available = budget - totalSpent;
+      const spentByCategory = EXPENSE_CATEGORIES.map(name => ({
+        name,
+        total: reimbursements.filter(r => expenseCategory(r) === name).reduce((s, r) => s + (Number(r.amount) || 0), 0)
+      })).filter(c => c.total > 0);
 
       const getReportOption1 = () => {
         let text = `CRONOGRAMA EN TIEMPO REAL — ${callInfo.callName}\n`;
@@ -1010,17 +1339,25 @@
           text += `${[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}\n`;
         }
         if (callInfo.notes) text += `Notas: ${callInfo.notes}\n`;
+        if (totalPeople) {
+          text += `Gente: ${totalPeople} personas (${peopleByRole.filter(r => r.total).map(r => `${r.total} ${r.label.toLowerCase()}`).join(', ')})\n`;
+        }
         text += `\n`;
 
         const groupKeys = [...new Set(items.map(i => i.dept))];
         groupKeys.forEach(cat => {
           text += `*CATEGORÍA: ${String(cat).toUpperCase()}*\n`;
-          items.filter(i => i.dept === cat).forEach(i => {
+          items.filter(i => i.dept === cat).sort(byTimeThenId).forEach(i => {
             const isDone = i.status === 'HECHO';
-            text += `${isDone ? '~' + i.text + '~' : '[ ] ' + i.text}\n`;
+            const t = taskTime(i);
+            const line = t ? `${formatClock(t)} ${stripLeadingTime(i.text)}` : i.text;
+            text += `${isDone ? '~' + line + '~' : '[ ] ' + line}\n`;
           });
           text += "\n";
         });
+        if (reimbursements.length || budget) {
+          text += `*CAJA*\nGastado: ${money(totalSpent)}${budget ? ` de ${money(budget)} (disponible ${money(available)})` : ''}\nPendiente de reembolso: ${money(totalReimbursement)}\n`;
+        }
         return text;
       };
 
@@ -1033,13 +1370,23 @@
 
       const exportToExcel = () => {
         const wb = XLSX.utils.book_new();
-        const wsKanban = XLSX.utils.json_to_sheet(items.map(i => ({ ID: i.id, Tarea: i.text, Estado: i.status, Categoria: i.dept, Tipo: i.acq })));
+        const wsKanban = XLSX.utils.json_to_sheet([...items].sort(byTimeThenId).map(i => ({ ID: i.id, Hora: formatClock(taskTime(i)), Tarea: taskTime(i) ? stripLeadingTime(i.text) : i.text, Estado: i.status, Categoria: i.dept, Tipo: i.acq })));
         const wsCarga = XLSX.utils.json_to_sheet(loadItems.map(l => ({ Ítem: l.text, Categoria: l.cat, Listo: l.loaded ? 'SÍ' : 'NO' })));
-        const wsReimb = XLSX.utils.json_to_sheet(reimbursements.map(r => ({ Ítem: r.item, Monto: r.amount, PagadoPor: r.paidBy, Estado: r.status, Fecha: r.date })));
-        
+        const wsReimb = XLSX.utils.json_to_sheet(reimbursements.map(r => ({ Ítem: r.item, Categoria: expenseCategory(r), Monto: r.amount, PagadoPor: r.paidBy, Estado: r.status, Fecha: r.date })));
+        const wsPeople = XLSX.utils.json_to_sheet(people.map(p => ({ Nombre: p.name, Rol: roleLabel(p.role), Cantidad: personCount(p), Llamado: formatClock(p.callTime), Telefono: p.phone || '', PagoUnitario: Number(p.rate) || 0, PagoTotal: (Number(p.rate) || 0) * personCount(p), EnCaja: p.paid ? 'SÍ' : 'NO' })));
+        const wsResumen = XLSX.utils.json_to_sheet([
+          { Concepto: 'Presupuesto', Monto: budget },
+          { Concepto: 'Gastado', Monto: totalSpent },
+          { Concepto: 'Disponible', Monto: budget - totalSpent },
+          { Concepto: 'Pendiente de reembolso', Monto: totalReimbursement },
+          ...EXPENSE_CATEGORIES.map(name => ({ Concepto: `Gasto: ${name}`, Monto: spentByCategory.find(c => c.name === name)?.total || 0 }))
+        ]);
+
         XLSX.utils.book_append_sheet(wb, wsKanban, "Plan de Produccion");
         XLSX.utils.book_append_sheet(wb, wsCarga, "Equipos Carga");
         XLSX.utils.book_append_sheet(wb, wsReimb, "Gastos");
+        XLSX.utils.book_append_sheet(wb, wsPeople, "Gente");
+        XLSX.utils.book_append_sheet(wb, wsResumen, "Resumen Caja");
         XLSX.writeFile(wb, `${(callInfo.callName || 'Live_Sessions').replace(/\s+/g, '_')}.xlsx`);
       };
 
@@ -1052,8 +1399,18 @@
         const filteredList = getFilteredItems();
 
         if (groupBy === 'alpha') {
-          const sorted = [...filteredList].sort((a, b) => a.text.localeCompare(b.text, 'es', { sensitivity: 'base' }));
+          const sorted = [...filteredList].sort((a, b) => stripLeadingTime(a.text).localeCompare(stripLeadingTime(b.text), 'es', { sensitivity: 'base' }));
           return { 'Orden Alfabético (A-Z)': sorted };
+        }
+
+        if (groupBy === 'hora') {
+          const list = [...filteredList].sort(byTimeThenId);
+          const timed = list.filter(i => taskTime(i));
+          const untimed = list.filter(i => !taskTime(i));
+          const out = {};
+          if (timed.length) out['Horario del día'] = timed;
+          if (untimed.length) out['Sin hora'] = untimed;
+          return out;
         }
 
         const groups = {};
@@ -1066,10 +1423,21 @@
           if (!groups[key]) groups[key] = [];
           groups[key].push(item);
         });
-        return groups;
+        Object.values(groups).forEach(list => list.sort(byTimeThenId));
+
+        // Orden: el de las categorías; los grupos ya completos se van al final.
+        const order = (key) => {
+          const idx = categories.findIndex(c => c.name === key);
+          return idx === -1 ? 999 : idx;
+        };
+        const allDone = (key) => groups[key].every(i => i.status === 'HECHO');
+        const keys = Object.keys(groups).sort((a, b) => (allDone(a) - allDone(b)) || (order(a) - order(b)) || a.localeCompare(b, 'es'));
+        return keys.reduce((acc, key) => { acc[key] = groups[key]; return acc; }, {});
       };
 
       const grouped = getGroupedItems();
+      // Un grupo cuyas tareas están todas hechas se muestra plegado (se puede abrir).
+      const isGroupDone = (title) => statusFilter === 'ALL' && groupBy !== 'alpha' && grouped[title].length > 0 && grouped[title].every(i => i.status === 'HECHO');
 
       return (
         <div className="min-h-screen w-full max-w-full overflow-x-clip">
@@ -1131,6 +1499,12 @@
                         <button type="button" onClick={() => { goTab('llamado'); }} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider hover:bg-[#c8ff2e] cursor-pointer">
                           Configurar llamado
                         </button>
+                        <button type="button" onClick={() => { setShowInbox(true); setShowMenu(false); }} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider hover:bg-[#c8ff2e] cursor-pointer">
+                          Bandeja de notas
+                        </button>
+                        <button type="button" onClick={() => { goTab('reportes'); }} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider hover:bg-[#c8ff2e] cursor-pointer">
+                          Reportes
+                        </button>
                         <button type="button" onClick={() => { exportToExcel(); setShowMenu(false); }} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider hover:bg-[#c8ff2e] cursor-pointer">
                           Descargar Excel
                         </button>
@@ -1150,12 +1524,30 @@
                     {[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}
                   </p>
                 )}
-                {callInfo.callSubtitle && (
+                {callInfo.callSubtitle ? (
                   <ul className="mt-3 border-l-4 border-[#ff4d1a] pl-3 space-y-1">
                     {callInfo.callSubtitle.split(/\s+\/\s+|\n/).filter(Boolean).map((line, i) => (
                       <li key={i} className="text-xs sm:text-sm font-bold text-[#0d0d0e] break-words leading-snug">{line}</li>
                     ))}
                   </ul>
+                ) : timedTasks.length > 0 && (
+                  // Sin subtítulo escrito: el horario se arma solo con las tareas que tienen hora.
+                  <ul className="mt-3 border-l-4 border-[#ff4d1a] pl-3 space-y-1">
+                    {timedTasks.slice(0, 8).map(t => (
+                      <li key={t.id} className={`text-xs sm:text-sm font-bold break-words leading-snug ${t.status === 'HECHO' ? 'line-through text-zinc-400' : 'text-[#0d0d0e]'}`}>
+                        <span className="font-mono">{formatClock(taskTime(t))}</span> {stripLeadingTime(t.text)}
+                      </li>
+                    ))}
+                    {timedTasks.length > 8 && (
+                      <li className="font-mono text-[10px] font-black uppercase text-zinc-500">+{timedTasks.length - 8} más en Tareas › Hora</li>
+                    )}
+                  </ul>
+                )}
+
+                {totalPeople > 0 && (
+                  <button type="button" onClick={() => goTab('gente')} className="mt-3 inline-flex items-center gap-2 px-3 h-8 rounded-full border border-[#0d0d0e] font-mono text-[10px] font-black uppercase tracking-wider cursor-pointer hover:bg-[#c8ff2e]">
+                    👥 {totalPeople} {totalPeople === 1 ? 'persona' : 'personas'} en llamado
+                  </button>
                 )}
 
                 {/* Locaciones en una sola fila deslizable */}
@@ -1190,7 +1582,7 @@
                         {ready ? (
                           <button
                             type="button"
-                            onClick={() => window.open(getUberUrl(loc.address), '_blank', 'noopener,noreferrer')}
+                            onClick={() => openUber(loc)}
                             className="px-2.5 py-1.5 font-mono text-[10px] font-black uppercase bg-[#0d0d0e] text-[#f5f2eb] hover:bg-[#ff4d1a] transition-colors shrink-0 cursor-pointer"
                             title={`Uber hacia: ${loc.address}`}
                           >
@@ -1348,7 +1740,23 @@
                       >
                         A-Z
                       </button>
+                      <button
+                        onClick={() => setGroupBy('hora')}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                          groupBy === 'hora' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        Hora
+                      </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowInbox(true)}
+                      className="px-4 py-1.5 rounded-full border border-[#0d0d0e] text-[#0d0d0e] hover:bg-[#0d0d0e] hover:text-[#c8ff2e] text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+                    >
+                      ✍ Notas{inboxText.trim() ? ' •' : ''}
+                    </button>
 
                     <button
                       onClick={() => {
@@ -1399,6 +1807,18 @@
                     <div className="space-y-3">
                       <div>
                         <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
+                          HORA (OPCIONAL)
+                        </label>
+                        <input
+                          type="time"
+                          value={newTaskTime}
+                          onChange={(e) => setNewTaskTime(e.target.value)}
+                          className="bg-transparent border-b border-[#0d0d0e] focus:border-[#ff4d1a] py-1.5 font-mono text-sm font-bold text-[#0d0d0e] focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
                           CATEGORÍA DEL LLAMADO
                         </label>
                         <select
@@ -1436,6 +1856,184 @@
                 </div>
               )}
 
+              {/* Bandeja: notas sueltas, llamadas con el director o pedazos del guión -> tareas */}
+              {showInbox && (
+                <div
+                  onClick={(e) => { if (e.target === e.currentTarget) { setShowInbox(false); setInboxPreview(null); } }}
+                  className="fixed inset-0 bg-[#0d0d0e]/75 z-50 flex items-center justify-center p-3 sm:p-4 cursor-pointer"
+                >
+                  <div className="cursor-auto w-full max-w-2xl max-h-full overflow-y-auto bg-[#ece8df] border-2 border-[#0d0d0e] p-4 sm:p-6 rounded-3xl shadow-[12px_12px_0px_#ff4d1a] space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        // BANDEJA DE NOTAS {inboxPreview ? '› REVISAR' : '(EN VIVO)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setShowInbox(false); setInboxPreview(null); }}
+                        className="font-mono text-xs font-black text-zinc-600 hover:text-[#0d0d0e] cursor-pointer"
+                      >
+                        [CERRAR]
+                      </button>
+                    </div>
+
+                    {!inboxPreview ? (
+                      <>
+                        <p className="text-xs sm:text-sm font-bold text-zinc-700">
+                          Pega o escribe lo que vaya llegando: notas de la llamada con el director, pedazos del guión, pendientes. Una idea por línea. Se guarda sola y la ve todo el equipo.
+                        </p>
+                        <textarea
+                          rows={10}
+                          value={inboxText}
+                          onChange={(e) => changeInbox(e.target.value)}
+                          placeholder={'Titulo: El Cuartico — Ep. 3\nFecha: Miércoles 10\nLocación: Casa Vrutz, Roma Norte\n7am llegada de crew a locación\n8:30 am maquillaje Estefanía y Daniel\nConfirmar 15 extras\nComprar pilas AA para lavs\n6 pm wrap y regreso de equipo'}
+                          className="w-full bg-white/40 border-2 border-[#0d0d0e] rounded-2xl p-3 text-sm font-semibold text-[#0d0d0e] focus:outline-none focus:border-[#ff4d1a] resize-y whitespace-pre-wrap"
+                        />
+                        <p className="font-mono text-[10px] text-zinc-600 leading-relaxed">
+                          TIPS: si la línea trae hora ("7am", "8:30 pm", "18:00") se agenda sola. Las líneas que empiezan con Titulo:, Fecha:, Locación: o Notas: llenan la ficha del llamado.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={processInbox}
+                            disabled={!inboxText.trim()}
+                            className="px-5 py-2.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            Convertir en tareas →
+                          </button>
+                          {inboxText.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => { if (window.confirm('¿Vaciar la bandeja para todo el equipo?')) changeInbox(''); }}
+                              className="px-4 py-2.5 rounded-full border border-[#0d0d0e] text-xs font-black uppercase tracking-wider cursor-pointer"
+                            >
+                              Vaciar
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {Object.keys(inboxPreview.fields).length > 0 && (
+                          <label className="flex items-start gap-3 p-3 rounded-2xl border-2 border-[#0d0d0e] bg-[#c8ff2e]/40 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={inboxPreview.applyFields}
+                              onChange={(e) => setInboxPreview({ ...inboxPreview, applyFields: e.target.checked })}
+                              className="mt-1 w-4 h-4 accent-[#0d0d0e]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block font-mono text-[10px] font-black uppercase tracking-widest">Actualizar ficha del llamado</span>
+                              {Object.entries(inboxPreview.fields).map(([k, v]) => (
+                                <span key={k} className="block text-sm font-bold break-words">
+                                  {{ callName: 'Nombre', callDate: 'Fecha', mainLocation: 'Locación', notes: 'Notas' }[k]}: {v}
+                                </span>
+                              ))}
+                            </span>
+                          </label>
+                        )}
+
+                        <div className="divide-y divide-[#0d0d0e]/15 border-y border-[#0d0d0e]/15">
+                          {inboxPreview.tasks.length === 0 && (
+                            <p className="py-4 text-sm font-bold text-zinc-600">No hay tareas, solo datos de la ficha.</p>
+                          )}
+                          {inboxPreview.tasks.map(t => (
+                            <div key={t.key} className={`py-2.5 flex flex-wrap items-center gap-2 min-w-0 ${t.include ? '' : 'opacity-40'}`}>
+                              <input
+                                type="checkbox"
+                                checked={t.include}
+                                onChange={(e) => updatePreviewTask(t.key, { include: e.target.checked })}
+                                aria-label="Incluir tarea"
+                                className="w-4 h-4 accent-[#0d0d0e] shrink-0"
+                              />
+                              <input
+                                type="time"
+                                value={t.time}
+                                onChange={(e) => updatePreviewTask(t.key, { time: e.target.value })}
+                                aria-label="Hora"
+                                className="w-[100px] shrink-0 bg-transparent border-b border-[#0d0d0e]/40 font-mono text-xs font-bold focus:outline-none focus:border-[#ff4d1a]"
+                              />
+                              <input
+                                type="text"
+                                value={t.text}
+                                onChange={(e) => updatePreviewTask(t.key, { text: e.target.value })}
+                                aria-label="Tarea"
+                                className="flex-1 min-w-[160px] bg-transparent border-b border-[#0d0d0e]/40 text-sm font-bold focus:outline-none focus:border-[#ff4d1a]"
+                              />
+                              <select
+                                value={t.dept}
+                                onChange={(e) => updatePreviewTask(t.key, { dept: e.target.value })}
+                                aria-label="Categoría"
+                                className="max-w-full bg-transparent border border-[#0d0d0e]/30 rounded-full px-3 h-8 text-[10px] font-black uppercase focus:outline-none"
+                              >
+                                {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                              </select>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={commitInbox}
+                            className="px-5 py-2.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer"
+                          >
+                            Agregar {inboxPreview.tasks.filter(t => t.include).length} tareas en vivo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInboxPreview(null)}
+                            className="px-4 py-2.5 rounded-full border border-[#0d0d0e] text-xs font-black uppercase tracking-wider cursor-pointer"
+                          >
+                            ← Volver a editar
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Al volver de Uber: registrar el viaje como gasto */}
+              {uberPrompt && (
+                <div
+                  onClick={(e) => { if (e.target === e.currentTarget) setUberPrompt(null); }}
+                  className="fixed inset-0 bg-[#0d0d0e]/60 z-50 flex items-end sm:items-center justify-center p-3 cursor-pointer"
+                >
+                  <form onSubmit={saveUberPrompt} className="cursor-auto w-full max-w-sm bg-[#ece8df] border-2 border-[#0d0d0e] p-5 rounded-3xl shadow-[8px_8px_0px_#c8ff2e] space-y-3">
+                    <span className="block font-mono text-[10px] font-black uppercase tracking-widest text-[#ff4d1a]">// UBER A {uberPrompt.label}</span>
+                    <p className="text-sm font-black">¿Cuánto costó? Lo anoto en Caja como Transporte.</p>
+                    <div className="flex gap-2">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0.01"
+                        step="0.01"
+                        required
+                        autoFocus
+                        placeholder="Monto ($)"
+                        value={uberPrompt.amount}
+                        onChange={(e) => setUberPrompt({ ...uberPrompt, amount: e.target.value })}
+                        className="flex-1 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 font-mono text-sm font-bold focus:outline-none"
+                      />
+                      <input
+                        placeholder="¿Quién pagó?"
+                        value={uberPrompt.paidBy}
+                        onChange={(e) => setUberPrompt({ ...uberPrompt, paidBy: e.target.value })}
+                        className="w-28 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="submit" className="flex-1 py-2.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest cursor-pointer">
+                        Registrar gasto
+                      </button>
+                      <button type="button" onClick={() => setUberPrompt(null)} className="px-4 py-2.5 rounded-full border border-[#0d0d0e] text-xs font-black uppercase cursor-pointer">
+                        Ahora no
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
               {/* Vista 1: Cronograma / Tareas en flujo tipográfico */}
               {activeTab === 'tareas' && (
                 <div className="mt-6 space-y-8 min-w-0">
@@ -1448,9 +2046,17 @@
                           <span className="font-mono text-[10px] font-black uppercase tracking-widest text-[#c8ff2e]">
                             PRÓXIMO MOVIMIENTO EN SET • {nextPendingTask.dept}
                           </span>
+                          {nextIsLate && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#ff4d1a] text-white font-mono text-[9px] font-black uppercase tracking-widest">
+                              Atrasado
+                            </span>
+                          )}
                         </div>
                         <p className="text-base sm:text-lg font-black text-white whitespace-pre-wrap break-words leading-tight">
-                          {nextPendingTask.text}
+                          {taskTime(nextPendingTask) && (
+                            <span className="text-[#c8ff2e]">{formatClock(taskTime(nextPendingTask))} · </span>
+                          )}
+                          {taskTime(nextPendingTask) ? stripLeadingTime(nextPendingTask.text) : nextPendingTask.text}
                         </p>
                       </div>
                       <button
@@ -1468,18 +2074,31 @@
                     </p>
                   )}
 
-                  {Object.keys(grouped).map((groupTitle) => (
+                  {Object.keys(grouped).map((groupTitle) => {
+                    const done = isGroupDone(groupTitle);
+                    const open = !done || openDoneGroups[groupTitle];
+                    return (
                     <section key={groupTitle} className="min-w-0">
-                      <div className="flex items-baseline justify-between gap-4 pb-2 border-b-2 border-[#0d0d0e]">
-                        <h2 className="kinetic-title text-xl sm:text-4xl font-black uppercase text-[#0d0d0e] break-words min-w-0">
+                      <div className={`flex items-baseline justify-between gap-4 pb-2 border-b-2 ${done ? 'border-[#00a878]' : 'border-[#0d0d0e]'}`}>
+                        <h2 className={`kinetic-title text-xl sm:text-4xl font-black uppercase break-words min-w-0 ${done ? 'text-zinc-400' : 'text-[#0d0d0e]'}`}>
                           {groupTitle}
                         </h2>
-                        <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] shrink-0">
-                          [{grouped[groupTitle].length}]
-                        </span>
+                        {done ? (
+                          <button
+                            type="button"
+                            onClick={() => setOpenDoneGroups(prev => ({ ...prev, [groupTitle]: !prev[groupTitle] }))}
+                            className="shrink-0 px-3 h-7 rounded-full bg-[#00a878] text-white font-mono text-[10px] font-black uppercase tracking-widest cursor-pointer"
+                          >
+                            ✓ {grouped[groupTitle].length} · {open ? 'Plegar' : 'Ver'}
+                          </button>
+                        ) : (
+                          <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a] shrink-0">
+                            [{grouped[groupTitle].filter(i => i.status === 'HECHO').length}/{grouped[groupTitle].length}]
+                          </span>
+                        )}
                       </div>
 
-                      <div className="task-list divide-y divide-[#0d0d0e]/15 min-w-0">
+                      {open && <div className="task-list divide-y divide-[#0d0d0e]/15 min-w-0">
                         {grouped[groupTitle].map((item, idx) => (
                           <StreamTaskLine
                             key={item.id}
@@ -1491,9 +2110,10 @@
                             onDeleteTask={deleteTask}
                           />
                         ))}
-                      </div>
+                      </div>}
                     </section>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -1602,6 +2222,115 @@
                 </div>
               )}
 
+              {/* Vista: Gente (talento, extras y crew) */}
+              {activeTab === 'gente' && (
+                <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#0d0d0e] pb-4">
+                    <div>
+                      <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
+                        CONTEO DEL DÍA
+                      </span>
+                      <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
+                        GENTE
+                      </h2>
+                    </div>
+                    <div className="text-left sm:text-right">
+                      <span className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                        EN LOCACIÓN
+                      </span>
+                      <span className="kinetic-title text-4xl sm:text-6xl font-black text-[#0d0d0e]">
+                        {totalPeople}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {peopleByRole.map(r => (
+                      <div key={r.id} className={`p-3 rounded-2xl border-2 ${r.total ? 'border-[#0d0d0e] bg-white/30' : 'border-[#0d0d0e]/20 text-zinc-400'}`}>
+                        <span className="block font-mono text-[9px] font-black uppercase tracking-widest leading-tight">{r.label}</span>
+                        <span className="block text-2xl font-black">{r.total}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {talentCost > 0 && (
+                    <p className="font-mono text-[11px] font-black uppercase tracking-wider text-zinc-600">
+                      Pago de talento estimado: <span className="text-[#ff4d1a]">{money(talentCost)}</span>
+                      {' '}· ya en Caja: {money(people.filter(p => p.paid).reduce((s, p) => s + (Number(p.rate) || 0) * personCount(p), 0))}
+                    </p>
+                  )}
+
+                  <form onSubmit={addPerson} className="grid grid-cols-2 sm:grid-cols-12 gap-3 pb-4 border-b border-[#0d0d0e]/20 min-w-0 items-end">
+                    <input name="name" required placeholder="Nombre o grupo (ej. Estefanía, Extras)" className="col-span-2 sm:col-span-4 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-1 py-2 text-sm font-bold focus:outline-none" />
+                    <select name="role" defaultValue="PRINCIPAL" aria-label="Rol" className="col-span-1 sm:col-span-2 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] py-2 text-xs font-black uppercase focus:outline-none">
+                      {ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                    </select>
+                    <label className="col-span-1 sm:col-span-1 min-w-0">
+                      <span className="block font-mono text-[9px] font-black uppercase text-zinc-500">Cant.</span>
+                      <input name="count" type="number" min="1" defaultValue="1" inputMode="numeric" className="w-full bg-transparent border-b-2 border-[#0d0d0e] py-1.5 font-mono text-sm font-bold focus:outline-none" />
+                    </label>
+                    <label className="col-span-1 sm:col-span-2 min-w-0">
+                      <span className="block font-mono text-[9px] font-black uppercase text-zinc-500">Llamado</span>
+                      <input name="callTime" type="time" className="w-full bg-transparent border-b-2 border-[#0d0d0e] py-1.5 font-mono text-sm font-bold focus:outline-none" />
+                    </label>
+                    <input name="phone" type="tel" inputMode="tel" placeholder="Teléfono" className="col-span-1 sm:col-span-3 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-1 py-2 text-sm font-bold focus:outline-none" />
+                    <label className="col-span-1 sm:col-span-3 min-w-0">
+                      <span className="block font-mono text-[9px] font-black uppercase text-zinc-500">Pago c/u (opcional)</span>
+                      <input name="rate" type="number" min="0" step="0.01" inputMode="decimal" placeholder="$" className="w-full bg-transparent border-b-2 border-[#0d0d0e] py-1.5 font-mono text-sm font-bold focus:outline-none" />
+                    </label>
+                    <button type="submit" className="col-span-1 sm:col-span-3 px-5 py-2.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer">
+                      + Agregar
+                    </button>
+                  </form>
+
+                  {people.length === 0 && (
+                    <p className="py-6 text-center text-sm font-bold text-zinc-600">
+                      Todavía no hay nadie. Agrega a los principales, los secundarios, un renglón "Extras" con la cantidad, y al crew.
+                    </p>
+                  )}
+
+                  {peopleByRole.filter(r => r.list.length).map(r => (
+                    <section key={r.id} className="min-w-0">
+                      <div className="flex items-baseline justify-between gap-4 pb-2 border-b-2 border-[#0d0d0e]">
+                        <h3 className="kinetic-title text-xl sm:text-3xl font-black uppercase">{r.label}</h3>
+                        <span className="font-mono text-xs font-black text-[#ff4d1a]">[{r.total}]</span>
+                      </div>
+                      <div className="divide-y divide-[#0d0d0e]/15">
+                        {r.list.map(p => (
+                          <div key={p.id} className="py-3 px-1 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-extrabold text-sm sm:text-base break-words">
+                                {p.name}{personCount(p) > 1 && <span className="text-[#ff4d1a]"> ×{personCount(p)}</span>}
+                              </p>
+                              <span className="font-mono text-[11px] text-zinc-600">
+                                {[p.callTime && `Llamado ${formatClock(p.callTime)}`, p.phone, Number(p.rate) > 0 && `${money(p.rate)} c/u`].filter(Boolean).join(' • ') || 'Sin datos extra'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button type="button" title="Uno menos" onClick={() => updatePerson(p.id, { count: Math.max(1, personCount(p) - 1) })} className="w-8 h-8 rounded-full border border-[#0d0d0e] font-black cursor-pointer">−</button>
+                              <button type="button" title="Uno más" onClick={() => updatePerson(p.id, { count: personCount(p) + 1 })} className="w-8 h-8 rounded-full border border-[#0d0d0e] font-black cursor-pointer">+</button>
+                              {phoneDigits(p.phone).length >= 8 && (
+                                <>
+                                  <a href={`tel:${phoneDigits(p.phone)}`} className="px-3 h-8 inline-flex items-center rounded-full border border-[#0d0d0e] text-[10px] font-black uppercase">Llamar</a>
+                                  <a href={whatsappUrl(p.phone)} target="_blank" rel="noopener noreferrer" className="px-3 h-8 inline-flex items-center rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[10px] font-black uppercase">WhatsApp ↗</a>
+                                </>
+                              )}
+                              {Number(p.rate) > 0 && (
+                                p.paid ? (
+                                  <button type="button" title="Marcar como no registrado" onClick={() => updatePerson(p.id, { paid: false })} className="px-3 h-8 rounded-full bg-[#00a878] text-white text-[10px] font-black uppercase cursor-pointer">En Caja ✓</button>
+                                ) : (
+                                  <button type="button" onClick={() => chargePerson(p)} className="px-3 h-8 rounded-full bg-[#ff4d1a] text-white text-[10px] font-black uppercase cursor-pointer">→ Caja {money((Number(p.rate) || 0) * personCount(p))}</button>
+                                )
+                              )}
+                              <button type="button" title="Quitar" onClick={() => deletePerson(p)} className="w-8 h-8 rounded-full text-zinc-500 hover:text-white hover:bg-[#ff4d1a] font-black cursor-pointer">×</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+
               {/* Vista 4: Reembolsos */}
               {activeTab === 'reembolsos' && (
                 <div className="mt-8 max-w-4xl mx-auto space-y-8 min-w-0">
@@ -1611,12 +2340,12 @@
                         CAJA OPERATIVA
                       </span>
                       <h2 className="kinetic-title text-3xl sm:text-5xl font-black uppercase text-[#0d0d0e]">
-                        REEMBOLSOS
+                        CAJA
                       </h2>
                     </div>
                     <div className="text-left sm:text-right">
                       <span className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-500">
-                        PENDIENTE
+                        POR REEMBOLSAR
                       </span>
                       <span className="kinetic-title text-3xl sm:text-5xl font-black text-[#ff4d1a]">
                         ${totalReimbursement.toFixed(2)}
@@ -1624,14 +2353,64 @@
                     </div>
                   </div>
 
+                  {/* Presupuesto del llamado */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <form onSubmit={saveBudget} className="p-2.5 sm:p-3 min-w-0 rounded-2xl border-2 border-[#0d0d0e] bg-white/30">
+                      <span className="block font-mono text-[9px] font-black uppercase tracking-widest">Presupuesto</span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-lg sm:text-2xl font-black">$</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="decimal"
+                          value={budgetDraft}
+                          onChange={(e) => setBudgetDraft(e.target.value)}
+                          onBlur={saveBudget}
+                          placeholder="0"
+                          aria-label="Presupuesto del llamado"
+                          className="w-full min-w-0 bg-transparent text-lg sm:text-2xl font-black focus:outline-none border-b border-dashed border-[#0d0d0e]/40 focus:border-[#ff4d1a]"
+                        />
+                      </div>
+                    </form>
+                    <div className="p-2.5 sm:p-3 min-w-0 rounded-2xl border-2 border-[#0d0d0e]">
+                      <span className="block font-mono text-[9px] font-black uppercase tracking-widest">Gastado</span>
+                      <span className="block text-lg sm:text-2xl font-black">{money(totalSpent)}</span>
+                    </div>
+                    <div className={`p-3 rounded-2xl border-2 border-[#0d0d0e] ${budget && available < 0 ? 'bg-[#ff4d1a] text-white' : budget ? 'bg-[#c8ff2e]' : ''}`}>
+                      <span className="block font-mono text-[9px] font-black uppercase tracking-widest">{budget && available < 0 ? 'Excedido' : 'Disponible'}</span>
+                      <span className="block text-lg sm:text-2xl font-black">{budget ? money(Math.abs(available)) : '—'}</span>
+                    </div>
+                  </div>
+
+                  {budget > 0 && (
+                    <div className="w-full h-2.5 bg-[#0d0d0e]/15 rounded-full overflow-hidden">
+                      <div className={`h-full transition-all duration-300 ${available < 0 ? 'bg-[#ff4d1a]' : 'bg-[#0d0d0e]'}`} style={{ width: `${Math.min(100, Math.round((totalSpent / budget) * 100))}%` }}></div>
+                    </div>
+                  )}
+
+                  {spentByCategory.length > 0 && (
+                    <div className="space-y-1.5">
+                      {spentByCategory.map(c => (
+                        <div key={c.name} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3">
+                          <span className="font-mono text-[10px] font-black uppercase tracking-wider truncate">{c.name}</span>
+                          <div className="h-2 bg-[#0d0d0e]/10 rounded-full overflow-hidden">
+                            <div className="h-full bg-[#ff4d1a]" style={{ width: `${totalSpent ? Math.round((c.total / totalSpent) * 100) : 0}%` }}></div>
+                          </div>
+                          <span className="font-mono text-xs font-black">{money(c.total)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       const field = (name) => e.target.elements.namedItem(name).value;
-                      addReimbursement(field('item'), field('amount'), field('paidBy'));
+                      addReimbursement(field('item'), field('amount'), field('paidBy'), field('category'));
                       e.target.reset();
                     }}
-                    className="flex flex-col sm:flex-row gap-3 pb-4 border-b border-[#0d0d0e]/20 min-w-0"
+                    className="flex flex-col sm:flex-row sm:flex-wrap gap-3 pb-4 border-b border-[#0d0d0e]/20 min-w-0"
                   >
                     <input
                       name="item"
@@ -1639,6 +2418,14 @@
                       placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pilas)"
                       className="flex-1 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
                     />
+                    <select
+                      name="category"
+                      defaultValue="Transporte"
+                      aria-label="Tipo de gasto"
+                      className="w-full sm:w-40 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-2 text-xs font-black uppercase text-[#0d0d0e] focus:outline-none"
+                    >
+                      {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
                     <input
                       name="paidBy"
                       defaultValue="Guille"
@@ -1667,6 +2454,9 @@
                     {reimbursements.map(r => editingReimb?.id === r.id ? (
                       <form key={r.id} onSubmit={saveReimbursement} className="py-4 px-2 flex flex-wrap items-center gap-2 min-w-0">
                         <input aria-label="Concepto" required value={editingReimb.item} onChange={(e) => setEditingReimb({ ...editingReimb, item: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none flex-1" />
+                        <select aria-label="Tipo de gasto" value={editingReimb.category} onChange={(e) => setEditingReimb({ ...editingReimb, category: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-1 text-[11px] font-black uppercase focus:outline-none">
+                          {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
                         <input aria-label="Quién pagó" value={editingReimb.paidBy} onChange={(e) => setEditingReimb({ ...editingReimb, paidBy: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none w-28" />
                         <input aria-label="Monto" type="number" min="0.01" step="0.01" required value={editingReimb.amount} onChange={(e) => setEditingReimb({ ...editingReimb, amount: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none w-28" />
                         <button type="submit" className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">Guardar</button>
@@ -1677,7 +2467,7 @@
                         <div className="min-w-0">
                           <p className="font-extrabold text-sm sm:text-base text-[#0d0d0e] break-words">{r.item}</p>
                           <span className="font-mono text-[11px] text-zinc-600">
-                            {r.date} • {r.paidBy}
+                            {r.date} • {r.paidBy} • <span className="text-[#ff4d1a] font-black uppercase">{expenseCategory(r)}</span>
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1694,7 +2484,7 @@
                           >
                             {r.status}
                           </button>
-                          <button type="button" title="Editar gasto" onClick={() => setEditingReimb({ id: r.id, item: r.item || '', paidBy: r.paidBy || '', amount: String(r.amount ?? '') })} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">✏️</button>
+                          <button type="button" title="Editar gasto" onClick={() => setEditingReimb({ id: r.id, item: r.item || '', paidBy: r.paidBy || '', amount: String(r.amount ?? ''), category: expenseCategory(r) })} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">✏️</button>
                           <button type="button" title="Borrar gasto" onClick={() => deleteReimbursement(r)} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">×</button>
                         </div>
                       </div>
@@ -1726,6 +2516,15 @@
                     Define la información base del llamado. El nombre del llamado alimenta el título principal, la pestaña y la bienvenida; el subtítulo de abajo lleva los horarios y puntos clave.
                   </p>
 
+                  <button
+                    type="button"
+                    onClick={() => setShowInbox(true)}
+                    className="w-full text-left p-4 rounded-3xl border-2 border-[#0d0d0e] bg-[#c8ff2e] hover:bg-[#0d0d0e] hover:text-[#c8ff2e] transition-colors cursor-pointer"
+                  >
+                    <span className="block font-mono text-[10px] font-black uppercase tracking-widest">¿Todavía no hay guión? ¿Llegaron notas del director?</span>
+                    <span className="block text-base sm:text-lg font-black uppercase">✍ Abrir bandeja de notas → tareas{inboxText.trim() ? ' (tiene notas)' : ''}</span>
+                  </button>
+
                   <form onSubmit={handleSaveCallInfo} className="space-y-5 min-w-0">
                     <div>
                       <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
@@ -1752,6 +2551,18 @@
                         placeholder="1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session"
                         className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none resize-none whitespace-pre-wrap break-words"
                       />
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {timedTasks.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setFormDraft({ ...formDraft, callSubtitle: scheduleFromTasks() })}
+                            className="px-3 h-8 rounded-full border border-[#0d0d0e] text-[10px] font-black uppercase tracking-wider cursor-pointer hover:bg-[#c8ff2e]"
+                          >
+                            ⟳ Armar con las {timedTasks.length} tareas con hora
+                          </button>
+                        )}
+                        <span className="font-mono text-[10px] text-zinc-600">Si lo dejas vacío, el horario del encabezado se arma solo con las tareas.</span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1811,17 +2622,17 @@
           </main>
 
           <ScrollHint ready={!showWelcome && activeTab === 'tareas' && items.length > 0} />
-          <ScrollTape active={!showWelcome && activeTab === 'tareas'} />
 
           {/* Riel Flotante Inferior de Navegación */}
           <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 floating-dock rounded-full px-1.5 py-1.5 flex items-center justify-between gap-0.5 sm:gap-2 w-[calc(100vw-16px)] sm:w-auto">
             <button
-              onClick={() => goTab('tareas')}
+              onClick={() => (activeTab === 'tareas' && tasksBelow ? scrollDownSome() : goTab('tareas'))}
+              aria-label={activeTab === 'tareas' && tasksBelow ? `Tareas. Quedan ${tasksBelow.left} abajo, toca para bajar` : 'Tareas'}
               className={`px-2 sm:px-4 py-2.5 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-normal sm:tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'tareas' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
               }`}
             >
-              Tareas
+              Tareas{activeTab === 'tareas' && tasksBelow ? <span className="ml-1 font-mono">↓{tasksBelow.left}</span> : ''}
             </button>
             <button
               onClick={() => goTab('carga')}
@@ -1832,12 +2643,12 @@
               Carga {loadedCount}/{loadItems.length}
             </button>
             <button
-              onClick={() => goTab('reportes')}
+              onClick={() => goTab('gente')}
               className={`px-2 sm:px-4 py-2.5 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-normal sm:tracking-wider transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'reportes' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
+                activeTab === 'gente' ? 'bg-[#c8ff2e] text-[#0d0d0e]' : 'text-zinc-300 hover:text-white'
               }`}
             >
-              Reportes
+              Gente {totalPeople}
             </button>
             <button
               onClick={() => goTab('reembolsos')}
