@@ -1417,6 +1417,7 @@
       // ---------- Productor (Google) ----------
       useEffect(() => {
         const unsub = auth.onAuthStateChanged(u => setUser(u));
+        // Por si quedó pendiente un intento viejo de entrar por redirección.
         auth.getRedirectResult().catch(error => console.error('login', error));
         return unsub;
       }, []);
@@ -1432,11 +1433,21 @@
           }
         } catch (error) {
           // En algunos celulares la ventanita está bloqueada: entramos con redirección.
-          if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(error?.code)) {
-            auth.signInWithRedirect(provider);
+          // No usamos el inicio por redirección: Chrome y Safari ya no devuelven la sesión a
+          // dominios como vercel.app y el usuario regresa sin haber entrado, sin ningún aviso.
+          if (error?.code === 'auth/popup-blocked') {
+            window.alert('El navegador bloqueó la ventana de Google.\n\n1. En la barra de dirección, toca el icono de ventana bloqueada y elige "Permitir siempre ventanas emergentes de este sitio".\n2. Si tienes un bloqueador de anuncios (AdBlock), desactívalo para esta página.\n3. Vuelve a tocar Opciones › Entrar como productor.');
             return;
           }
-          if (error?.code === 'auth/popup-closed-by-user') return;
+          if (error?.code === 'auth/operation-not-supported-in-this-environment') {
+            window.alert('Este navegador no permite entrar con Google aquí. Abre la app en Chrome o Safari normal (no dentro de WhatsApp o Instagram) e intenta de nuevo.');
+            return;
+          }
+          if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error?.code)) return;
+          if (error?.code === 'auth/operation-not-allowed') {
+            window.alert('El inicio con Google no está activado. En Firebase › Authentication › Sign-in method, activa Google.');
+            return;
+          }
           if (error?.code === 'auth/unauthorized-domain') {
             window.alert('Este dominio no está autorizado en Firebase. Agrégalo en Firebase › Authentication › Settings › Authorized domains.');
             return;
