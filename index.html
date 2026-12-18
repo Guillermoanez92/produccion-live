@@ -16,6 +16,7 @@
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <style>
     :root {
       --void: #ece8df;
@@ -124,14 +125,16 @@
     }
 
     .task-list { container-type: inline-size; }
-    .task-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "main main edit del" "cat cat status status"; column-gap: 6px; row-gap: 8px; align-items: center; }
+    .task-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; grid-template-areas: "main main edit del" "meta meta meta meta" "cat who status status"; column-gap: 6px; row-gap: 8px; align-items: center; }
+    .task-meta { grid-area: meta; min-width: 0; }
+    .task-who { grid-area: who; min-width: 0; width: 100%; }
     .task-main { grid-area: main; }
     .task-edit { grid-area: edit; align-self: start; }
     .task-del { grid-area: del; align-self: start; }
     .task-cat { grid-area: cat; min-width: 0; width: 100%; }
     .task-status { grid-area: status; }
     @container (min-width: 720px) {
-      .task-row { grid-template-columns: minmax(0, 1fr) auto 220px auto auto; grid-template-areas: "main edit cat status del"; }
+      .task-row { grid-template-columns: minmax(0, 1fr) auto 150px 200px auto auto; grid-template-areas: "main edit who cat status del" "meta meta meta meta meta meta"; }
       .task-edit, .task-del { align-self: center; }
     }
 
@@ -149,7 +152,7 @@
       input, textarea { font-size: 16px !important; }
       header button, .task-row button, .task-row select, .touch-target { min-height: 44px; }
       .task-edit, .task-del { width: 40px; }
-      .task-cat, .task-status { min-height: 44px; }
+      .task-cat, .task-status, .task-who { min-height: 44px; }
       .task-row button.time-chip { min-height: 32px; height: 32px; }
     }
 
@@ -223,6 +226,13 @@
       firebase.initializeApp(firebaseConfig);
     }
     const db = firebase.firestore();
+    const auth = firebase.auth();
+
+    // PRODUCTORES: los únicos que pueden reiniciar el llamado (reemplazar con Excel, borrar,
+    // cambiar la ficha o el presupuesto). Debe ser la MISMA lista que en las reglas de Firestore.
+    // El resto del equipo sigue usando la app sin entrar: marca tareas, carga, gente y gastos.
+    const OWNER_EMAILS = ['guillermoanez92@gmail.com'].map(e => e.trim().toLowerCase());
+    const isOwnerEmail = (user) => Boolean(user && user.email && OWNER_EMAILS.includes(user.email.toLowerCase()));
 
     const WELCOME_STORAGE_KEY = 'live_session_first_visit_seen_v1';
 
@@ -386,6 +396,43 @@
       return m ? String(text).slice(m[0].length) : String(text || '');
     };
 
+    // Duración en minutos: acepta "90", "1h 30m", "1:30", "45 min".
+    const parseDuration = (raw) => {
+      if (typeof raw === 'number') return raw > 0 ? Math.round(raw) : 0;
+      const s = String(raw || '').toLowerCase().trim();
+      if (!s) return 0;
+      const hm = s.match(/^(\d{1,2}):(\d{2})$/);
+      if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+      const h = s.match(/(\d+(?:[.,]\d+)?)\s*h/);
+      const m = s.match(/(\d+)\s*m/);
+      if (h || m) return Math.round((h ? parseFloat(h[1].replace(',', '.')) * 60 : 0) + (m ? Number(m[1]) : 0));
+      const n = parseFloat(s.replace(',', '.'));
+      return n > 0 ? Math.round(n) : 0;
+    };
+    const taskDuration = (item) => parseDuration(item?.duration);
+    const formatDuration = (mins) => {
+      if (!mins) return '';
+      const h = Math.floor(mins / 60), m = mins % 60;
+      return h ? `${h}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}` : `${m} min`;
+    };
+    const addMinutes = (hhmm, mins) => {
+      if (!hhmm) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      const t = ((h * 60 + m + mins) % 1440 + 1440) % 1440;
+      return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    };
+    const clockToMin = (hhmm) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+    const taskEnd = (item) => { const t = taskTime(item); const d = taskDuration(item); return t && d ? addMinutes(t, d) : ''; };
+    const INT_EXT = ['INT', 'EXT', 'INT/EXT'];
+    const DAY_NIGHT = [{ id: 'D', label: 'Día' }, { id: 'N', label: 'Noche' }, { id: 'A', label: 'Atardecer' }, { id: 'M', label: 'Amanecer' }];
+    const sceneTag = (item) => {
+      const sc = String(item?.scene || '').trim();
+      const ie = String(item?.intExt || '').trim();
+      const dn = String(item?.dayNight || '').trim();
+      if (!sc && !ie && !dn) return '';
+      return [sc && `ESC ${sc}`, [ie, dn].filter(Boolean).join('/')].filter(Boolean).join(' · ');
+    };
+
     const byTimeThenId = (a, b) => {
       const ta = taskTime(a), tb = taskTime(b);
       if (ta && tb && ta !== tb) return ta.localeCompare(tb);
@@ -430,29 +477,61 @@
 
     const FIELD_PATTERNS = [
       { field: 'callName', re: /^(?:titulo|nombre|proyecto|llamado)\s*[:=]\s*(.+)$/i },
+      { field: 'callSubtitle', re: /^(?:subtitulo|horario|horarios)\s*[:=]\s*(.+)$/i },
+      { field: 'budget', re: /^(?:presupuesto|budget)\s*[:=]\s*(.+)$/i },
       { field: 'callDate', re: /^(?:fecha|dia|día)\s*[:=]\s*(.+)$/i },
       { field: 'mainLocation', re: /^(?:locacion|locación|lugar|location)\s*(?:principal)?\s*[:=]\s*(.+)$/i },
       { field: 'notes', re: /^(?:nota|notas)\s*[:=]\s*(.+)$/i }
     ];
 
+    const parseMoney = (v) => {
+      const n = parseFloat(String(v ?? '').replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+      return n > 0 ? n : 0;
+    };
+
+    // Busca una categoría por nombre sin importar mayúsculas ni acentos.
+    const findCategoryName = (name, categories) => {
+      const n = normalize(name).trim();
+      return categories.find(c => normalize(c.name).trim() === n)?.name || '';
+    };
+
+    // Formato de línea que entiende la bandeja (y que genera el Excel en "Para la bandeja"):
+    //   ✓ 7:00 AM Llegada de crew [Traslado / Logística]
+    // ✓ = ya hecha · hora al inicio (opcional) · [Categoría] al final (opcional; si no existe, se crea).
     const parseInbox = (raw, categories) => {
       const fields = {};
       const tasks = [];
       String(raw || '').split(/\n+/).forEach((line, i) => {
-        const clean = line.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, '').trim();
+        let clean = line.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, '').trim();
         if (!clean || clean.length < 3) return;
         const fieldHit = FIELD_PATTERNS.find(p => p.re.test(normalize(clean)) || p.re.test(clean));
         if (fieldHit) {
           const m = clean.match(/[:=]\s*(.+)$/);
-          if (m) { fields[fieldHit.field] = m[1].trim(); return; }
+          if (m) {
+            fields[fieldHit.field] = fieldHit.field === 'budget' ? parseMoney(m[1]) : m[1].trim();
+            return;
+          }
         }
+        let done = false;
+        const doneMark = clean.match(/^(?:✓|✔|☑|\[x\])\s*/i);
+        if (doneMark) { done = true; clean = clean.slice(doneMark[0].length).trim(); }
+        let tag = '';
+        const tagMatch = clean.match(/\s*\[([^\]]+)\]\s*$/);
+        if (tagMatch) { tag = tagMatch[1].trim(); clean = clean.slice(0, tagMatch.index).trim(); }
+        // "@Nombre" al final = responsable.
+        let owner = '';
+        const ownerMatch = clean.match(/\s@([^@\[\]]+?)\s*$/);
+        if (ownerMatch) { owner = ownerMatch[1].trim(); clean = clean.slice(0, ownerMatch.index).trim(); }
+        if (!clean) return;
         const time = parseClock(clean);
         tasks.push({
           key: `${i}-${clean}`,
           include: true,
+          done,
           text: ((t) => t.charAt(0).toUpperCase() + t.slice(1))(stripLeadingTime(clean.replace(/^(?:a las|@)\s*/i, '')) || clean),
           time,
-          dept: guessCategory(clean, categories)
+          owner,
+          dept: tag ? (findCategoryName(tag, categories) || tag) : guessCategory(clean, categories)
         });
       });
       return { fields, tasks };
@@ -462,23 +541,283 @@
     const ROLES = [
       { id: 'PRINCIPAL', label: 'Principales' },
       { id: 'SECUNDARIO', label: 'Secundarios' },
+      { id: 'CAMEO', label: 'Cameos' },
       { id: 'EXTRA', label: 'Extras' },
       { id: 'CREW', label: 'Crew / Producción' },
       { id: 'CLIENTE', label: 'Cliente / Agencia' }
     ];
+    const ownerKey = (name) => normalize(name).trim();
     const roleLabel = (id) => ROLES.find(r => r.id === id)?.label || 'Crew / Producción';
     const personCount = (p) => Math.max(1, parseInt(p?.count, 10) || 1);
     const phoneDigits = (phone) => String(phone || '').replace(/[^\d]/g, '');
-    const whatsappUrl = (phone) => {
+    const whatsappUrl = (phone, text = '') => {
       let d = phoneDigits(phone);
       if (d.length === 10) d = `52${d}`; // número de México sin lada de país
-      return `https://wa.me/${d}`;
+      return `https://wa.me/${d}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
     };
 
     // ---------- Caja ----------
     const EXPENSE_CATEGORIES = ['Transporte', 'Talento / Extras', 'Comida', 'Equipo / Renta', 'Arte / Materiales', 'Otro'];
     const expenseCategory = (r) => EXPENSE_CATEGORIES.includes(r?.category) ? r.category : 'Otro';
+    // Partidas del presupuesto: el primer dígito de la cuenta agrupa (1000 sobre la línea, 2000 producción…).
+    const ACCOUNT_GROUPS = { 1: 'Sobre la línea', 2: 'Producción', 3: 'Postproducción', 4: 'Distribución / otros', 9: 'Otros' };
+    const accountGroup = (account) => {
+      const d = String(account || '').trim().charAt(0);
+      return /\d/.test(d) ? Number(d) : 9;
+    };
+    const byAccount = (a, b) => String(a.account || '').localeCompare(String(b.account || ''), undefined, { numeric: true }) || byId(a, b);
+    // Busca la partida que mejor encaja con unas palabras (para el Uber o el pago de talento).
+    const findLine = (lines, words) => lines.find(l => words.some(w => normalize(l.name).includes(w))) || null;
+
     const money = (n) => `$${(Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+    // ---------- Excel de ida y vuelta ----------
+    // Lo que se descarga se puede volver a subir (Bandeja › Subir Excel) y el llamado queda igual.
+    // También sirve de plantilla: se puede llenar a mano desde cero.
+    const SHEETS = {
+      ficha: 'Ficha', tareas: 'Tareas', categorias: 'Categorias', locaciones: 'Locaciones',
+      carga: 'Carga', gente: 'Gente', caja: 'Caja', partidas: 'Partidas', bandeja: 'Para la bandeja', instrucciones: 'Instrucciones'
+    };
+    const FICHA_FIELDS = [
+      { key: 'callName', label: 'Nombre' },
+      { key: 'callSubtitle', label: 'Subtitulo' },
+      { key: 'callDate', label: 'Fecha' },
+      { key: 'mainLocation', label: 'Locacion' },
+      { key: 'notes', label: 'Notas' },
+      { key: 'budget', label: 'Presupuesto' },
+      { key: 'productora', label: 'Productora' },
+      { key: 'crewCall', label: 'Llamado crew', time: true },
+      { key: 'firstShot', label: 'Primera toma', time: true },
+      { key: 'wrapTime', label: 'Cierre estimado', time: true },
+      { key: 'sunset', label: 'Atardecer', time: true },
+      { key: 'weather', label: 'Clima' },
+      { key: 'hospital', label: 'Hospital' },
+      { key: 'deptNotes', label: 'Notas por departamento' },
+      { key: 'contingency', label: 'Contingencia %' }
+    ];
+    const INBOX_FIELD_LABELS = { callName: 'Titulo', callSubtitle: 'Subtitulo', callDate: 'Fecha', mainLocation: 'Locacion', notes: 'Notas', budget: 'Presupuesto' };
+    const dayNightLabel = (id) => DAY_NIGHT.find(d => d.id === id)?.label || '';
+    const toDayNight = (v) => {
+      const n = normalize(v).trim();
+      if (!n) return '';
+      if (n.startsWith('atar')) return 'A';
+      if (n.startsWith('aman')) return 'M';
+      if (n.startsWith('n')) return 'N';
+      if (n.startsWith('d')) return 'D';
+      return '';
+    };
+    const toIntExt = (v) => {
+      const n = normalize(v).replace(/\s+/g, '').toUpperCase();
+      if (!n) return '';
+      if (n.includes('INT') && n.includes('EXT')) return 'INT/EXT';
+      if (n.startsWith('EXT')) return 'EXT';
+      if (n.startsWith('INT')) return 'INT';
+      return '';
+    };
+    const cellDuration = (v) => (typeof v === 'number' && v > 0 && v < 1 ? Math.round(v * 1440) : parseDuration(v));
+
+    const buildInboxText = ({ callInfo, items, categories }) => {
+      const lines = [];
+      FICHA_FIELDS.filter(f => INBOX_FIELD_LABELS[f.key]).forEach(f => {
+        const v = callInfo[f.key];
+        if (v === undefined || v === null || v === '' || (f.key === 'budget' && !Number(v))) return;
+        const label = INBOX_FIELD_LABELS[f.key];
+        lines.push(`${label}: ${String(v).replace(/\n+/g, ' / ')}`);
+      });
+      if (lines.length) lines.push('');
+      sortForExport(items, categories).forEach(i => {
+        const t = taskTime(i);
+        const text = t ? stripLeadingTime(i.text) : i.text;
+        lines.push(`${i.status === 'HECHO' ? '✓ ' : ''}${t ? formatClock(t) + ' ' : ''}${String(text).replace(/\n+/g, ' ')}${i.owner ? ` @${i.owner}` : ''} [${i.dept || 'General'}]`);
+      });
+      return lines.join('\n');
+    };
+
+    const sortForExport = (items, categories) => {
+      const order = (name) => { const i = categories.findIndex(c => c.name === name); return i === -1 ? 999 : i; };
+      return [...items].sort((a, b) => (order(a.dept) - order(b.dept)) || byTimeThenId(a, b));
+    };
+
+    const sheetFrom = (rows, header, widths) => {
+      const ws = XLSX.utils.json_to_sheet(rows, { header });
+      ws['!cols'] = widths.map(wch => ({ wch }));
+      return ws;
+    };
+
+    const buildWorkbook = ({ callInfo, items, categories, locations, loadItems, people, reimbursements, budgetLines = [] }) => {
+      const wb = XLSX.utils.book_new();
+      const add = (ws, name) => XLSX.utils.book_append_sheet(wb, ws, name);
+
+      const instructions = [
+        ['CÓMO USAR ESTE EXCEL'],
+        ['1. Es el llamado completo. Puedes editarlo aquí o usarlo de plantilla para uno nuevo.'],
+        ['2. Para cargarlo: en la app abre ✍ Notas › Subir Excel. Elige REEMPLAZAR (deja el llamado igual a este archivo) o SUMAR (agrega a lo que ya hay).'],
+        ['3. Al reemplazar solo se tocan las secciones cuya hoja venga en el archivo. Si borras la hoja Caja, la caja de la app no se toca.'],
+        ['4. No cambies los títulos de las columnas (fila 1 de cada hoja). Puedes agregar o borrar filas.'],
+        [''],
+        ['FORMATOS'],
+        ['Hora: 7:00 AM, 18:30 o 6 pm. Vacía = sin hora.   Duración: 45, 1h 30m o 1:30.'],
+        ['Escena: número o rango (2, 1 & 11, 6–10).   Int/Ext: INT, EXT o INT/EXT.   Día/Noche: Día, Noche, Atardecer o Amanecer.'],
+        ['Partidas: Cuenta (1200, 2500…), Partida y Proyectado. El primer dígito agrupa: 1 sobre la línea, 2 producción, 3 post. En Caja, la columna Partida lleva la cuenta (ej. 2500).'],
+        ['Responsable: el nombre como está en la hoja Gente (ej. Guille). Vacío = sin responsable.'],
+        ['Estado: Pendiente o Hecho.   Empacado / En Caja: Sí o No.'],
+        ['Categoría: si no existe en la hoja Categorias, se crea sola.'],
+        [`Rol (Gente): ${ROLES.map(r => r.label).join(', ')}.   Personaje: el papel (Mesonero 1) o el puesto del crew (DP).`],
+        [`Tipo (Caja): ${EXPENSE_CATEGORIES.join(', ')}.   Estado: Pendiente o Pagado.`],
+        [''],
+        ['PEGAR COMO TEXTO'],
+        ['La hoja "Para la bandeja" trae el llamado en texto. Cópiala y pégala en ✍ Notas, o mándala por WhatsApp o a otra IA.'],
+        ['Cada línea: ✓ (si ya está hecha) + hora + tarea + @Responsable + [Categoría]. Ej: ✓ 7:00 AM Llegada de crew @Guille [Traslado / Logística]'],
+        ['Por texto viajan la ficha y las tareas. Gente, carga, locaciones y caja viajan solo subiendo el Excel.']
+      ];
+      const wsInfo = XLSX.utils.aoa_to_sheet(instructions);
+      wsInfo['!cols'] = [{ wch: 110 }];
+
+      add(wsInfo, SHEETS.instrucciones);
+      add(sheetFrom(FICHA_FIELDS.map(f => ({ Campo: f.label, Valor: ['budget', 'contingency'].includes(f.key) ? (Number(callInfo[f.key]) || 0) : f.time ? formatClock(cellClock(callInfo[f.key])) : (callInfo[f.key] || '') })), ['Campo', 'Valor'], [24, 80]), SHEETS.ficha);
+      add(sheetFrom(sortForExport(items, categories).map(i => {
+        const t = taskTime(i);
+        return { Hora: formatClock(t), Duracion: formatDuration(taskDuration(i)), Escena: i.scene || '', 'Int/Ext': i.intExt || '', 'Dia/Noche': dayNightLabel(i.dayNight), Pags: i.pages || '',
+          Tarea: t ? stripLeadingTime(i.text) : i.text, Responsable: i.owner || '', Categoria: i.dept || '', Estado: i.status === 'HECHO' ? 'Hecho' : 'Pendiente', Prioridad: Number(i.prio) || 1 };
+      }), ['Hora', 'Duracion', 'Escena', 'Int/Ext', 'Dia/Noche', 'Pags', 'Tarea', 'Responsable', 'Categoria', 'Estado', 'Prioridad'], [10, 9, 8, 8, 10, 6, 52, 16, 24, 10, 9]), SHEETS.tareas);
+      add(sheetFrom(categories.map((c, idx) => ({ Orden: idx + 1, Nombre: c.name })), ['Orden', 'Nombre'], [8, 34]), SHEETS.categorias);
+      add(sheetFrom(locations.map(l => ({ Nombre: l.label || '', Horario: l.slot || '', Direccion: l.address || '' })), ['Nombre', 'Horario', 'Direccion'], [30, 14, 70]), SHEETS.locaciones);
+      add(sheetFrom(loadItems.map(l => ({ Item: l.text, Categoria: l.cat || '', Empacado: l.loaded ? 'Sí' : 'No' })), ['Item', 'Categoria', 'Empacado'], [44, 26, 10]), SHEETS.carga);
+      add(sheetFrom(people.map(p => ({ Nombre: p.name, Rol: roleLabel(p.role), Personaje: p.character || '', Escenas: p.scenes || '', Cantidad: personCount(p), Llamado: formatClock(p.callTime), Telefono: p.phone || '', 'Pago c/u': Number(p.rate) || 0, 'En Caja': p.paid ? 'Sí' : 'No', Notas: p.notes || '' })),
+        ['Nombre', 'Rol', 'Personaje', 'Escenas', 'Cantidad', 'Llamado', 'Telefono', 'Pago c/u', 'En Caja', 'Notas'], [22, 16, 20, 10, 9, 10, 16, 10, 9, 50]), SHEETS.gente);
+      add(sheetFrom([...budgetLines].sort(byAccount).map(l => ({ Cuenta: l.account || '', Partida: l.name || '', Proyectado: Number(l.projected) || 0 })),
+        ['Cuenta', 'Partida', 'Proyectado'], [10, 40, 12]), SHEETS.partidas);
+      const lineLabel = (id) => { const l = budgetLines.find(x => x.id === id); return l ? (l.account || l.name) : ''; };
+      add(sheetFrom(reimbursements.map(r => ({ Fecha: r.date || '', Concepto: r.item, Partida: lineLabel(r.line), Tipo: expenseCategory(r), Monto: Number(r.amount) || 0, Pago: r.paidBy || '', Recibo: r.receipt || '', Estado: r.status === 'PAGADO' ? 'Pagado' : 'Pendiente' })),
+        ['Fecha', 'Concepto', 'Partida', 'Tipo', 'Monto', 'Pago', 'Recibo', 'Estado'], [12, 40, 10, 18, 10, 14, 12, 11]), SHEETS.caja);
+      const wsText = XLSX.utils.aoa_to_sheet(buildInboxText({ callInfo, items, categories }).split('\n').map(l => [l]));
+      wsText['!cols'] = [{ wch: 100 }];
+      add(wsText, SHEETS.bandeja);
+      return wb;
+    };
+
+    // Hora de una celda: "7:00 AM", "18:30", o una hora nativa de Excel (fracción del día).
+    const cellClock = (v) => {
+      if (typeof v === 'number' && v >= 0 && v < 1) {
+        const mins = Math.round(v * 1440);
+        return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+      }
+      if (v instanceof Date) return `${String(v.getHours()).padStart(2, '0')}:${String(v.getMinutes()).padStart(2, '0')}`;
+      const s = String(v ?? '').trim();
+      if (/^\d{1,2}:\d{2}$/.test(s)) {
+        const [h, m] = s.split(':').map(Number);
+        return h < 24 && m < 60 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` : '';
+      }
+      return parseClock(s);
+    };
+    const yes = (v) => ['si', 'sí', 'yes', 'x', '✓', 'true', '1', 'hecho', 'empacado', 'pagado'].includes(normalize(v).trim());
+    const toRole = (v) => {
+      const n = normalize(v);
+      if (n.includes('princ')) return 'PRINCIPAL';
+      if (n.includes('secund')) return 'SECUNDARIO';
+      if (n.includes('extra') || n.includes('public')) return 'EXTRA';
+      if (n.includes('cameo')) return 'CAMEO';
+      if (n.includes('client') || n.includes('agenc')) return 'CLIENTE';
+      return 'CREW';
+    };
+    const toExpenseCategory = (v) => {
+      const n = normalize(v);
+      return EXPENSE_CATEGORIES.find(c => normalize(c).split(/[^a-z]+/)[0] && n.startsWith(normalize(c).split(/[^a-z]+/)[0])) || 'Otro';
+    };
+
+    // Lee el Excel y devuelve solo las secciones cuya hoja venga en el archivo.
+    const parseWorkbook = (wb) => {
+      const find = (name) => wb.SheetNames.find(n => normalize(n).replace(/\s+/g, '') === normalize(name).replace(/\s+/g, ''));
+      const rows = (name) => {
+        const sheet = find(name);
+        if (!sheet) return null;
+        return XLSX.utils.sheet_to_json(wb.Sheets[sheet], { defval: '', raw: true }).map(r => {
+          const out = {};
+          Object.entries(r).forEach(([k, v]) => { out[normalize(k).replace(/[^a-z0-9]/g, '')] = typeof v === 'string' ? v.trim() : v; });
+          return out;
+        });
+      };
+      const data = {};
+
+      const ficha = rows(SHEETS.ficha);
+      if (ficha) {
+        data.ficha = {};
+        ficha.forEach(r => {
+          const f = FICHA_FIELDS.find(x => normalize(x.label) === normalize(r.campo));
+          if (!f) return;
+          if (f.key === 'budget') data.ficha.budget = parseMoney(r.valor);
+          else if (f.key === 'contingency') { const n = parseFloat(String(r.valor ?? '').replace('%', '')); if (Number.isFinite(n)) data.ficha.contingency = n < 1 && n > 0 ? Math.round(n * 100) : n; }
+          else if (f.time) data.ficha[f.key] = cellClock(r.valor);
+          else data.ficha[f.key] = String(r.valor ?? '').trim();
+        });
+      }
+      const cats = rows(SHEETS.categorias);
+      if (cats) {
+        data.categories = cats.filter(r => String(r.nombre).trim())
+          .sort((a, b) => (Number(a.orden) || 999) - (Number(b.orden) || 999))
+          .map(r => String(r.nombre).trim());
+      }
+      const tareas = rows(SHEETS.tareas);
+      if (tareas) {
+        data.tasks = tareas.filter(r => String(r.tarea).trim()).map(r => ({
+          text: String(r.tarea).trim(),
+          time: cellClock(r.hora),
+          dept: String(r.categoria || '').trim(),
+          status: yes(r.estado) ? 'HECHO' : 'POR_HACER',
+          prio: Number(r.prioridad) || 1,
+          owner: String(r.responsable || '').replace(/^@/, '').trim(),
+          duration: cellDuration(r.duracion),
+          scene: String(r.escena ?? '').trim(),
+          intExt: toIntExt(r.intext),
+          dayNight: toDayNight(r.dianoche),
+          pages: String(r.pags ?? '').trim()
+        }));
+      }
+      const locs = rows(SHEETS.locaciones);
+      if (locs) data.locations = locs.filter(r => String(r.nombre).trim()).map(r => ({ label: String(r.nombre).trim(), address: String(r.direccion || '').trim(), slot: String(r.horario || '').trim() }));
+      const carga = rows(SHEETS.carga);
+      if (carga) data.loadItems = carga.filter(r => String(r.item).trim()).map(r => ({ text: String(r.item).trim(), cat: String(r.categoria || '').trim(), loaded: yes(r.empacado) }));
+      const gente = rows(SHEETS.gente);
+      if (gente) data.people = gente.filter(r => String(r.nombre).trim()).map(r => ({
+        name: String(r.nombre).trim(),
+        role: toRole(r.rol),
+        count: personCount({ count: r.cantidad }),
+        callTime: cellClock(r.llamado),
+        phone: String(r.telefono || '').trim(),
+        rate: parseMoney(r.pagocu),
+        paid: yes(r.encaja),
+        character: String(r.personaje || r.puesto || '').trim(),
+        scenes: String(r.escenas ?? '').trim(),
+        notes: String(r.notas || r.vestuario || '').trim()
+      }));
+      const partidas = rows(SHEETS.partidas);
+      if (partidas) data.budgetLines = partidas.filter(r => String(r.partida).trim()).map(r => ({
+        account: String(r.cuenta ?? '').trim(),
+        name: String(r.partida).trim(),
+        projected: parseMoney(r.proyectado)
+      }));
+      const caja = rows(SHEETS.caja);
+      if (caja) data.reimbursements = caja.filter(r => String(r.concepto).trim() && parseMoney(r.monto) > 0).map(r => ({
+        item: String(r.concepto).trim(),
+        category: toExpenseCategory(r.tipo),
+        lineRef: String(r.partida ?? '').trim(),
+        receipt: String(r.recibo ?? '').trim(),
+        amount: parseMoney(r.monto),
+        paidBy: String(r.pago || '').trim() || 'Guille',
+        status: yes(r.estado) ? 'PAGADO' : 'PENDIENTE',
+        // Si en Excel la fecha quedó como fecha nativa (número de serie), la convertimos.
+        date: typeof r.fecha === 'number' && r.fecha > 20000
+          ? new Date(Math.round((r.fecha - 25569) * 86400000)).toISOString().slice(0, 10)
+          : (String(r.fecha || '').trim() || todayLocal())
+      }));
+      // Excel sin hojas de datos pero con texto: se usa como bandeja.
+      if (!Object.keys(data).length) {
+        const sheet = find(SHEETS.bandeja) || wb.SheetNames[0];
+        const text = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { header: 1, defval: '' }).map(r => r.filter(Boolean).join(' ')).join('\n');
+        if (text.trim()) data.inboxText = text;
+      }
+      return data;
+    };
 
     const IS_PHONE = Math.min(window.screen.width, window.screen.height) < 600;
 
@@ -538,13 +877,30 @@
       { id: '106', text: 'Cargadores y cables de luces/cámara', cat: 'Pre-producción / Prep', loaded: false }
     ];
 
+    // Campos de la hoja de llamado que se suman a la ficha (todos opcionales).
+    const KEY_TIMES = [
+      { key: 'crewCall', label: 'Llamado' },
+      { key: 'firstShot', label: '1ª toma' },
+      { key: 'wrapTime', label: 'Cierre est.' },
+      { key: 'sunset', label: 'Atardecer' }
+    ];
+    const CALL_TEXT_EXTRAS = ['productora', 'crewCall', 'firstShot', 'wrapTime', 'sunset', 'weather', 'hospital', 'deptNotes'];
+
+    // "Arte: imprimir 3 periódicos" -> { dept: 'Arte', note: 'imprimir 3 periódicos' }
+    const parseDeptNotes = (raw) => String(raw || '').split(/\n+/).map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.match(/^([^:]{1,30}):\s*(.+)$/);
+      return m ? { dept: m[1].trim(), note: m[2].trim() } : { dept: '', note: line };
+    });
+
     const DEFAULT_CALL_INFO = {
       callName: 'Live Sessions',
       callSubtitle: '1:00 PM Casa Vrutz / 4:00 PM Pizzas del Perro Negro Roma Norte / 5:00 PM Grabación Live Session',
       callDate: 'Sábado',
       mainLocation: 'Pizzas del Perro Negro (Roma Norte), CDMX',
       notes: 'Rental en Metro Tacubaya, Estudio Valle de Cortés, 2 varas de luz + trípode + Cámara 360 + fotos BTS.',
-      budget: 0
+      budget: 0,
+      contingency: 10,
+      productora: '', crewCall: '', firstShot: '', wrapTime: '', sunset: '', weather: '', hospital: '', deptNotes: ''
     };
 
     function FirstVisitWelcome({ callName, callSubtitle, viewMode, onFinish }) {
@@ -591,7 +947,18 @@
       );
     }
 
-    function StreamTaskLine({ indexNumber, item, categories, onUpdateField, onToggleStatus, onDeleteTask }) {
+    function StreamTaskLine({ indexNumber, item, categories, ownerOptions = [], onUpdateField, onToggleStatus, onDeleteTask }) {
+      const pickOwner = (value) => {
+        if (value === '__new__') {
+          const name = (window.prompt('¿Quién es responsable de esta tarea?') || '').replace(/^@/, '').trim();
+          if (name) onUpdateField(item.id, 'owner', name);
+          return;
+        }
+        onUpdateField(item.id, 'owner', value);
+      };
+      const owners = item.owner && !ownerOptions.some(o => ownerKey(o) === ownerKey(item.owner))
+        ? [item.owner, ...ownerOptions]
+        : ownerOptions;
       const [isEditing, setIsEditing] = useState(false);
       const [localText, setLocalText] = useState(item.text);
 
@@ -618,6 +985,33 @@
         if (stripLeadingTime(item.text) !== item.text && stripLeadingTime(item.text).trim()) {
           onUpdateField(item.id, 'text', stripLeadingTime(item.text));
         }
+      };
+
+      const [editingMeta, setEditingMeta] = useState(false);
+      const [metaDraft, setMetaDraft] = useState({});
+      const end = taskEnd(item);
+      const duration = taskDuration(item);
+      const tag = sceneTag(item);
+      const openMeta = () => {
+        setMetaDraft({
+          scene: item.scene || '', intExt: item.intExt || '', dayNight: item.dayNight || '',
+          duration: duration ? String(duration) : '', pages: item.pages || ''
+        });
+        setEditingMeta(true);
+      };
+      const saveMeta = (e) => {
+        e?.preventDefault?.();
+        const next = {
+          scene: String(metaDraft.scene || '').trim(),
+          intExt: metaDraft.intExt || '',
+          dayNight: metaDraft.dayNight || '',
+          duration: parseDuration(metaDraft.duration),
+          pages: String(metaDraft.pages || '').trim()
+        };
+        Object.entries(next).forEach(([k, v]) => {
+          if ((item[k] ?? '') !== v && !(k === 'duration' && taskDuration(item) === v)) onUpdateField(item.id, k, v);
+        });
+        setEditingMeta(false);
       };
 
       const isDone = item.status === 'HECHO';
@@ -654,7 +1048,7 @@
                     : 'border border-dashed border-[#0d0d0e]/35 text-zinc-500 hover:border-[#ff4d1a] hover:text-[#ff4d1a]'
                 }`}
               >
-                {time ? formatClock(time) : '+ hora'}
+                {time ? (end ? `${formatClock(time).replace(' ', '')}–${formatClock(end).replace(' ', '')}` : formatClock(time)) : '+ hora'}
               </button>
             )}
 
@@ -685,6 +1079,52 @@
             )}
           </div>
 
+          <div className="task-meta">
+            {editingMeta ? (
+              <form onSubmit={saveMeta} className="flex flex-wrap items-end gap-2 p-2 rounded-2xl border-2 border-[#0d0d0e] bg-white/40">
+                <label className="flex flex-col min-w-0">
+                  <span className="font-mono text-[9px] font-black uppercase text-zinc-600">Escena</span>
+                  <input autoFocus value={metaDraft.scene} onChange={(e) => setMetaDraft({ ...metaDraft, scene: e.target.value })} placeholder="1 & 11" className="w-20 bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none focus:border-[#ff4d1a]" />
+                </label>
+                <label className="flex flex-col min-w-0">
+                  <span className="font-mono text-[9px] font-black uppercase text-zinc-600">Int/Ext</span>
+                  <select value={metaDraft.intExt} onChange={(e) => setMetaDraft({ ...metaDraft, intExt: e.target.value })} className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none">
+                    <option value="">—</option>
+                    {INT_EXT.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </label>
+                <label className="flex flex-col min-w-0">
+                  <span className="font-mono text-[9px] font-black uppercase text-zinc-600">Día/Noche</span>
+                  <select value={metaDraft.dayNight} onChange={(e) => setMetaDraft({ ...metaDraft, dayNight: e.target.value })} className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none">
+                    <option value="">—</option>
+                    {DAY_NIGHT.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+                  </select>
+                </label>
+                <label className="flex flex-col min-w-0">
+                  <span className="font-mono text-[9px] font-black uppercase text-zinc-600">Duración</span>
+                  <input value={metaDraft.duration} onChange={(e) => setMetaDraft({ ...metaDraft, duration: e.target.value })} placeholder="45 o 1h 30m" className="w-24 bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none focus:border-[#ff4d1a]" />
+                </label>
+                <label className="flex flex-col min-w-0">
+                  <span className="font-mono text-[9px] font-black uppercase text-zinc-600">Págs.</span>
+                  <input value={metaDraft.pages} onChange={(e) => setMetaDraft({ ...metaDraft, pages: e.target.value })} placeholder="4/8" className="w-14 bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none focus:border-[#ff4d1a]" />
+                </label>
+                <button type="submit" className="px-3 h-8 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[10px] font-black uppercase cursor-pointer">Listo</button>
+                <button type="button" onClick={() => setEditingMeta(false)} className="px-3 h-8 rounded-full border border-[#0d0d0e] text-[10px] font-black uppercase cursor-pointer">Cancelar</button>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" onClick={openMeta} title="Escena, interior/exterior, día/noche, duración y páginas"
+                  className={`px-2.5 h-7 rounded-full font-mono text-[10px] font-black uppercase cursor-pointer ${tag ? 'bg-[#c8ff2e] border border-[#0d0d0e] text-[#0d0d0e]' : 'border border-dashed border-[#0d0d0e]/35 text-zinc-500 hover:border-[#ff4d1a] hover:text-[#ff4d1a]'}`}>
+                  {tag || '+ escena'}
+                </button>
+                <button type="button" onClick={openMeta} title="Duración"
+                  className={`px-2.5 h-7 rounded-full font-mono text-[10px] font-black uppercase cursor-pointer ${duration ? 'border border-dashed border-[#0d0d0e] text-[#0d0d0e]' : 'border border-dashed border-[#0d0d0e]/35 text-zinc-500 hover:border-[#ff4d1a] hover:text-[#ff4d1a]'}`}>
+                  {duration ? formatDuration(duration) : '+ duración'}
+                </button>
+                {item.pages && <span className="px-2 h-7 inline-flex items-center rounded-full font-mono text-[10px] font-black text-zinc-600">{item.pages} pág</span>}
+              </div>
+            )}
+          </div>
           <button
             onClick={() => setIsEditing(!isEditing)}
             className="task-edit w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-zinc-500 hover:text-[#0d0d0e] hover:bg-[#0d0d0e]/10 text-xs font-black transition-colors cursor-pointer"
@@ -692,6 +1132,19 @@
           >
             ✏️
           </button>
+          <select
+            value={owners.find(o => ownerKey(o) === ownerKey(item.owner)) || ''}
+            onChange={(e) => pickOwner(e.target.value)}
+            className={`task-who rounded-full px-3 h-8 text-[10px] font-black uppercase tracking-wide focus:outline-none cursor-pointer transition-colors truncate ${
+              item.owner ? 'bg-[#c8ff2e] text-[#0d0d0e] border border-[#0d0d0e]' : 'bg-transparent text-zinc-500 border border-dashed border-[#0d0d0e]/35'
+            }`}
+            title="Responsable de la tarea"
+            aria-label="Responsable"
+          >
+            <option value="">@ Sin responsable</option>
+            {owners.map(name => <option key={name} value={name}>@{name}</option>)}
+            <option value="__new__">+ Otra persona…</option>
+          </select>
           <select
             value={item.dept}
             onChange={(e) => onUpdateField(item.id, 'dept', e.target.value)}
@@ -774,17 +1227,20 @@
     function EditableLocationRow({ loc, onSaveLocation, onDeleteLocation }) {
       const [label, setLabel] = useState(loc.label || '');
       const [address, setAddress] = useState(loc.address || '');
+      const [slot, setSlot] = useState(loc.slot || '');
 
       useEffect(() => {
         setLabel(loc.label || '');
         setAddress(loc.address || '');
-      }, [loc.label, loc.address]);
+        setSlot(loc.slot || '');
+      }, [loc.label, loc.address, loc.slot]);
 
       const persistChanges = () => {
         const cleanLabel = label.trim() || 'Locación sin nombre';
         const cleanAddress = address.trim();
-        if (cleanLabel !== loc.label || cleanAddress !== (loc.address || '')) {
-          onSaveLocation(loc.id, { label: cleanLabel, address: cleanAddress });
+        const cleanSlot = slot.trim();
+        if (cleanLabel !== loc.label || cleanAddress !== (loc.address || '') || cleanSlot !== (loc.slot || '')) {
+          onSaveLocation(loc.id, { label: cleanLabel, address: cleanAddress, slot: cleanSlot });
         }
       };
 
@@ -798,6 +1254,16 @@
               onBlur={persistChanges}
               placeholder="Nombre de locación"
               className="sm:w-52 min-w-0 bg-transparent border-b border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-sm font-black text-[#0d0d0e]"
+            />
+            <input
+              type="text"
+              list="slot-options"
+              value={slot}
+              onChange={(e) => setSlot(e.target.value)}
+              onBlur={persistChanges}
+              placeholder="Horario (Mañana, 13:00…)"
+              aria-label="Horario de la locación"
+              className="sm:w-36 min-w-0 bg-transparent border-b border-[#0d0d0e]/30 focus:border-[#ff4d1a] focus:outline-none py-1 text-xs font-black uppercase text-[#0d0d0e]"
             />
             <textarea
               rows={1}
@@ -840,15 +1306,22 @@
       const [categories, setCategories] = useState(INITIAL_CATEGORIES);
       const [loadItems, setLoadItems] = useState([]);
       const [reimbursements, setReimbursements] = useState([]);
+      const [budgetLines, setBudgetLines] = useState([]);
+      const [editingLine, setEditingLine] = useState(null);
+      const [contDraft, setContDraft] = useState('');
       const [activeTab, setActiveTab] = useState('tareas');
       const [groupBy, setGroupBy] = useState('dept');
       const [statusFilter, setStatusFilter] = useState('ALL');
+      const [ownerFilter, setOwnerFilter] = useState('');
+      const [editingPerson, setEditingPerson] = useState(null);
       const [viewMode, setViewMode] = useState(IS_PHONE ? 'mobile' : 'desktop');
       const [showWelcome, setShowWelcome] = useState(shouldShowFirstVisitWelcome);
       const [copiedNotice, setCopiedNotice] = useState('');
       const [showNewTaskModal, setShowNewTaskModal] = useState(false);
       const [newTaskText, setNewTaskText] = useState('');
       const [newTaskTime, setNewTaskTime] = useState('');
+      const [newTaskScene, setNewTaskScene] = useState('');
+      const [newTaskDuration, setNewTaskDuration] = useState('');
       const [newTaskCategory, setNewTaskCategory] = useState('Rodaje / Grabación');
       const [quickNewCategoryName, setQuickNewCategoryName] = useState('');
       const [showLocationsManager, setShowLocationsManager] = useState(false);
@@ -863,6 +1336,9 @@
       const [people, setPeople] = useState([]);
       const [inboxText, setInboxText] = useState('');
       const [inboxPreview, setInboxPreview] = useState(null);
+      const [excelImport, setExcelImport] = useState(null);
+      const [user, setUser] = useState(null);
+      const isOwner = isOwnerEmail(user);
       const [showInbox, setShowInbox] = useState(false);
       const [openDoneGroups, setOpenDoneGroups] = useState({});
       const [uberPrompt, setUberPrompt] = useState(null);
@@ -931,8 +1407,56 @@
 
       const reportError = useCallback((action, error) => {
         console.error(action, error);
+        if (error?.code === 'permission-denied') {
+          setSyncError(`No se pudo ${action}: solo el productor puede hacerlo. Entra en Opciones › Entrar como productor.`);
+          return;
+        }
         setSyncError(`No se pudo ${action}. Revisa la conexión y recarga. (${error?.code || error?.message || 'error'})`);
       }, []);
+
+      // ---------- Productor (Google) ----------
+      useEffect(() => {
+        const unsub = auth.onAuthStateChanged(u => setUser(u));
+        auth.getRedirectResult().catch(error => console.error('login', error));
+        return unsub;
+      }, []);
+
+      const signIn = async () => {
+        setShowMenu(false);
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try {
+          const result = await auth.signInWithPopup(provider);
+          if (!isOwnerEmail(result.user)) {
+            window.alert(`${result.user.email} no está en la lista de productores. Puedes seguir usando la app como equipo.`);
+          }
+        } catch (error) {
+          // En algunos celulares la ventanita está bloqueada: entramos con redirección.
+          if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(error?.code)) {
+            auth.signInWithRedirect(provider);
+            return;
+          }
+          if (error?.code === 'auth/popup-closed-by-user') return;
+          if (error?.code === 'auth/unauthorized-domain') {
+            window.alert('Este dominio no está autorizado en Firebase. Agrégalo en Firebase › Authentication › Settings › Authorized domains.');
+            return;
+          }
+          reportError('entrar como productor', error);
+        }
+      };
+
+      const signOut = () => {
+        setShowMenu(false);
+        auth.signOut();
+      };
+
+      // Las acciones que reinician o borran piden ser productor. Las reglas de Firestore lo
+      // vuelven a revisar en el servidor, así que esto no se puede saltar desde el navegador.
+      const requireOwner = (what) => {
+        if (isOwner) return true;
+        window.alert(`Solo el productor puede ${what}.\n\nSi eres tú: Opciones › Entrar como productor.`);
+        return false;
+      };
       const guard = (promise, action) => promise.catch((error) => reportError(action, error));
 
       useEffect(() => {
@@ -991,11 +1515,14 @@
               callDate: typeof data.callDate === 'string' ? data.callDate : DEFAULT_CALL_INFO.callDate,
               mainLocation: typeof data.mainLocation === 'string' ? data.mainLocation : DEFAULT_CALL_INFO.mainLocation,
               notes: typeof data.notes === 'string' ? data.notes : DEFAULT_CALL_INFO.notes,
-              budget: Number(data.budget) > 0 ? Number(data.budget) : 0
+              budget: Number(data.budget) > 0 ? Number(data.budget) : 0,
+              contingency: Number.isFinite(Number(data.contingency)) && data.contingency !== '' && data.contingency !== undefined ? Number(data.contingency) : DEFAULT_CALL_INFO.contingency
             };
+            CALL_TEXT_EXTRAS.forEach(k => { merged[k] = typeof data[k] === 'string' ? data[k] : ''; });
             setCallInfo(merged);
             setFormDraft(merged);
             setBudgetDraft(merged.budget ? String(merged.budget) : '');
+            setContDraft(String(merged.contingency));
           } else if (!doc.metadata.fromCache) {
             guard(db.collection('settings').doc('callsheet').set(DEFAULT_CALL_INFO, { merge: true }), 'crear la ficha');
           }
@@ -1012,6 +1539,11 @@
             fetched.sort(byId);
             setReimbursements(fetched);
           }, fail('los reembolsos')),
+          db.collection('budget_lines').onSnapshot(snapshot => {
+            const fetched = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+            fetched.sort(byAccount);
+            setBudgetLines(fetched);
+          }, fail('las partidas')),
           db.collection('people').onSnapshot(snapshot => {
             const fetched = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
             fetched.sort(byId);
@@ -1029,14 +1561,17 @@
 
       const handleSaveCallInfo = (e) => {
         e.preventDefault();
+        if (!requireOwner('cambiar la ficha del llamado')) return;
         const normalized = {
           callName: (formDraft.callName || '').trim() || 'Live Sessions',
           callSubtitle: (formDraft.callSubtitle || '').trim(),
           callDate: (formDraft.callDate || '').trim(),
           mainLocation: (formDraft.mainLocation || '').trim(),
           notes: (formDraft.notes || '').trim(),
-          budget: Number(formDraft.budget) > 0 ? Number(formDraft.budget) : 0
+          budget: Number(formDraft.budget) > 0 ? Number(formDraft.budget) : 0,
+          contingency: Math.max(0, Math.min(100, Number(formDraft.contingency) || 0))
         };
+        CALL_TEXT_EXTRAS.forEach(k => { normalized[k] = String(formDraft[k] || '').trim(); });
         setCallInfo(normalized);
         setFormDraft(normalized);
         guard(db.collection('settings').doc('callsheet').set(normalized, { merge: true }), 'guardar la ficha');
@@ -1081,6 +1616,7 @@
       };
 
       const handleDeleteCategory = (id) => {
+        if (!requireOwner('borrar categorías')) return;
         const name = categories.find(c => c.id === id)?.name || '';
         if (!window.confirm(`¿Borrar la categoría "${name}"?`)) return;
         guard(db.collection('categories').doc(String(id)).delete(), 'borrar la categoría');
@@ -1105,6 +1641,7 @@
       };
 
       const handleDeleteLocation = (id) => {
+        if (!requireOwner('borrar locaciones')) return;
         const label = locations.find(l => l.id === id)?.label || '';
         if (!window.confirm(`¿Borrar la locación "${label}"?`)) return;
         guard(db.collection('locations').doc(String(id)).delete(), 'borrar la locación');
@@ -1120,6 +1657,7 @@
       };
 
       const deleteTask = (id) => {
+        if (!requireOwner('borrar tareas')) return;
         const text = items.find(i => i.id === id)?.text || '';
         if (!window.confirm(`¿Borrar la tarea "${text}"?`)) return;
         guard(db.collection('tasks').doc(String(id)).delete(), 'borrar la tarea');
@@ -1137,6 +1675,8 @@
           id: newId,
           text: newTaskText.trim(),
           time: newTaskTime || parseClock(newTaskText.trim().slice(0, 12)) || '',
+          scene: newTaskScene.trim(),
+          duration: parseDuration(newTaskDuration),
           status: 'POR_HACER',
           prio: 1,
           dept: finalCategory,
@@ -1145,6 +1685,8 @@
         guard(db.collection('tasks').doc(newId).set(newTask, { merge: true }), 'crear la tarea');
         setNewTaskText('');
         setNewTaskTime('');
+        setNewTaskScene('');
+        setNewTaskDuration('');
         setQuickNewCategoryName('');
         setShowNewTaskModal(false);
       };
@@ -1153,7 +1695,7 @@
         guard(db.collection('load_items').doc(String(id)).set({ loaded: !currentLoaded }, { merge: true }), 'actualizar la carga');
       };
 
-      const addReimbursement = (item, amount, paidBy, category = 'Otro') => {
+      const addReimbursement = (item, amount, paidBy, category = 'Otro', extra = {}) => {
         const value = parseFloat(amount);
         if (!String(item).trim() || !(value > 0)) return false;
         const newId = String(Date.now());
@@ -1163,14 +1705,50 @@
           amount: value,
           paidBy: String(paidBy || '').trim() || 'Guille',
           category: EXPENSE_CATEGORIES.includes(category) ? category : 'Otro',
+          line: extra.line || '',
+          receipt: String(extra.receipt || '').trim(),
           status: 'PENDIENTE',
           date: todayLocal()
         }, { merge: true }), 'agregar el gasto');
         return true;
       };
 
+      const addBudgetLine = (e) => {
+        e.preventDefault();
+        if (!requireOwner('cambiar las partidas del presupuesto')) return;
+        const f = (name) => e.target.elements.namedItem(name).value;
+        const name = f('name').trim();
+        if (!name) return;
+        const id = `bl-${Date.now()}`;
+        guard(db.collection('budget_lines').doc(id).set({ id, account: f('account').trim(), name, projected: parseMoney(f('projected')) }), 'agregar la partida');
+        e.target.reset();
+      };
+
+      const saveBudgetLine = (e) => {
+        e.preventDefault();
+        if (!requireOwner('cambiar las partidas del presupuesto')) return;
+        const { id, account, name, projected } = editingLine;
+        guard(db.collection('budget_lines').doc(String(id)).set({ account: String(account).trim(), name: String(name).trim() || 'Partida', projected: parseMoney(projected) }, { merge: true }), 'guardar la partida');
+        setEditingLine(null);
+      };
+
+      const deleteBudgetLine = (line) => {
+        if (!requireOwner('borrar partidas')) return;
+        const used = reimbursements.filter(r => r.line === line.id).length;
+        if (!window.confirm(`¿Borrar la partida "${line.account} ${line.name}"?${used ? ` Sus ${used} gastos quedan sin partida.` : ''}`)) return;
+        guard(db.collection('budget_lines').doc(String(line.id)).delete(), 'borrar la partida');
+      };
+
+      const saveContingency = () => {
+        const value = Math.max(0, Math.min(100, Number(contDraft) || 0));
+        if (!isOwner) { setContDraft(String(callInfo.contingency)); return; }
+        if (value === Number(callInfo.contingency)) return;
+        guard(db.collection('settings').doc('callsheet').set({ contingency: value }, { merge: true }), 'guardar la contingencia');
+      };
+
       const saveBudget = (e) => {
         e?.preventDefault?.();
+        if (!isOwner) { setBudgetDraft(callInfo.budget ? String(callInfo.budget) : ''); return; }
         const value = parseFloat(budgetDraft);
         const budget = value > 0 ? value : 0;
         if (budget === (callInfo.budget || 0)) return;
@@ -1194,7 +1772,7 @@
           window.alert('No encontré nada que convertir. Escribe una idea o tarea por línea.');
           return;
         }
-        setInboxPreview({ ...parsed, applyFields: Object.keys(parsed.fields).length > 0 });
+        setInboxPreview({ ...parsed, applyFields: isOwner && Object.keys(parsed.fields).length > 0 });
       };
 
       const updatePreviewTask = (key, changes) => {
@@ -1206,19 +1784,28 @@
         const chosen = inboxPreview.tasks.filter(t => t.include && t.text.trim());
         const batch = db.batch();
         const base = Date.now();
+        // Categorías que vienen en [corchetes] y todavía no existen: se crean.
+        const known = new Set(categories.map(c => normalize(c.name).trim()));
+        [...new Set(chosen.map(t => t.dept).filter(Boolean))].forEach((name, i) => {
+          if (known.has(normalize(name).trim())) return;
+          known.add(normalize(name).trim());
+          const id = `cat-${base + i}`;
+          batch.set(db.collection('categories').doc(id), { id, name });
+        });
         chosen.forEach((t, i) => {
           const id = String(base + i);
           batch.set(db.collection('tasks').doc(id), {
             id,
             text: t.text.trim(),
             time: t.time || '',
-            status: 'POR_HACER',
+            owner: (t.owner || '').trim(),
+            status: t.done ? 'HECHO' : 'POR_HACER',
             prio: 1,
             dept: t.dept || categories[0]?.name || 'General',
             acq: 'Bandeja'
           });
         });
-        if (inboxPreview.applyFields && Object.keys(inboxPreview.fields).length) {
+        if (isOwner && inboxPreview.applyFields && Object.keys(inboxPreview.fields).length) {
           batch.set(db.collection('settings').doc('callsheet'), inboxPreview.fields, { merge: true });
         }
         guard(batch.commit(), 'agregar las tareas de la bandeja');
@@ -1226,6 +1813,148 @@
         if (window.confirm(`Listo: ${chosen.length} tareas agregadas. ¿Vaciar la bandeja?`)) changeInbox('');
         setShowInbox(false);
         goTab('tareas');
+      };
+
+      // ---------- Excel: subir y cargar ----------
+      const handleExcelFile = (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const wb = XLSX.read(new Uint8Array(reader.result), { type: 'array' });
+            const data = parseWorkbook(wb);
+            if (data.inboxText) {
+              changeInbox([inboxText.trim(), data.inboxText].filter(Boolean).join('\n'));
+              window.alert('El Excel no trae hojas del llamado; pegué su texto en la bandeja para convertirlo.');
+              return;
+            }
+            if (!Object.keys(data).length) {
+              window.alert('No encontré datos en ese Excel. Usa el que descarga la app (Opciones › Descargar Excel) como plantilla.');
+              return;
+            }
+            setInboxPreview(null);
+            setExcelImport({ fileName: file.name, data, mode: isOwner ? 'replace' : 'add', applyFicha: isOwner });
+          } catch (error) {
+            console.error(error);
+            window.alert('No pude leer el archivo. Asegúrate de que sea .xlsx.');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      };
+
+      // Firestore acepta hasta 500 cambios por lote; partimos en lotes de 400.
+      const commitOps = async (ops) => {
+        for (let i = 0; i < ops.length; i += 400) {
+          const batch = db.batch();
+          ops.slice(i, i + 400).forEach(op => op(batch));
+          await batch.commit();
+        }
+      };
+
+      const applyExcelImport = async () => {
+        if (!excelImport) return;
+        const { data, mode } = excelImport;
+        const replace = mode === 'replace';
+        if (replace && !requireOwner('reemplazar el llamado')) return;
+        const applyFicha = isOwner && excelImport.applyFicha;
+        if (replace && !window.confirm('Esto deja el llamado IGUAL al Excel: se borran y reemplazan las secciones que vienen en el archivo, para todo el equipo. ¿Seguir?')) return;
+        const ops = [];
+        const base = Date.now();
+        const col = (n) => db.collection(n);
+        const wipe = (name, list) => list.forEach(row => ops.push(b => b.delete(col(name).doc(String(row.id)))));
+
+        // Categorías: las de la hoja + las que aparezcan en tareas o carga.
+        let catNames = data.categories || [];
+        const extraCats = [...(data.tasks || []).map(t => t.dept), ...(data.loadItems || []).map(l => l.cat)].filter(Boolean);
+        if (replace && data.categories) {
+          wipe('categories', categories);
+          catNames = [...catNames, ...extraCats];
+        } else {
+          catNames = [...catNames, ...extraCats];
+        }
+        const existing = new Set(replace && data.categories ? [] : categories.map(c => normalize(c.name).trim()));
+        const finalCats = [];
+        catNames.forEach(name => {
+          const key = normalize(name).trim();
+          if (!key || existing.has(key)) return;
+          existing.add(key);
+          finalCats.push(name);
+        });
+        finalCats.forEach((name, i) => {
+          const id = `cat-${base + i}`;
+          ops.push(b => b.set(col('categories').doc(id), { id, name }));
+        });
+
+        // Tarea sin categoría en el Excel: se adivina con las categorías que quedarán.
+        const catPool = (replace && data.categories ? data.categories : [...categories.map(c => c.name), ...finalCats]).map(name => ({ name }));
+        if (data.tasks) {
+          if (replace) wipe('tasks', items);
+          data.tasks.forEach((t, i) => {
+            const id = String(base + i);
+            ops.push(b => b.set(col('tasks').doc(id), { id, ...t, dept: t.dept || guessCategory(t.text, catPool), acq: 'Excel' }));
+          });
+        }
+        if (data.locations) {
+          if (replace) wipe('locations', locations);
+          const have = new Set(replace ? [] : locations.map(l => normalize(l.label).trim()));
+          data.locations.filter(l => !have.has(normalize(l.label).trim())).forEach((l, i) => {
+            const id = `loc-${base + i}`;
+            ops.push(b => b.set(col('locations').doc(id), { id, icon: '📍', ...l }));
+          });
+        }
+        if (data.loadItems) {
+          if (replace) wipe('load_items', loadItems);
+          data.loadItems.forEach((l, i) => {
+            const id = String(base + i);
+            ops.push(b => b.set(col('load_items').doc(id), { id, ...l }));
+          });
+        }
+        if (data.people) {
+          if (replace) wipe('people', people);
+          data.people.forEach((p, i) => {
+            const id = `p-${base + i}`;
+            ops.push(b => b.set(col('people').doc(id), { id, ...p }));
+          });
+        }
+        // Partidas (solo el productor): primero, para poder ligar los gastos a ellas.
+        let finalLines = budgetLines;
+        if (data.budgetLines && isOwner) {
+          if (replace) wipe('budget_lines', budgetLines);
+          const keep = replace ? [] : budgetLines;
+          const keyOf = (l) => `${String(l.account || '').trim()}|${normalize(l.name).trim()}`;
+          const haveKeys = new Set(keep.map(keyOf));
+          const added = data.budgetLines.filter(l => !haveKeys.has(keyOf(l))).map((l, i) => ({ id: `bl-${base + i}`, ...l }));
+          added.forEach(l => ops.push(b => b.set(col('budget_lines').doc(l.id), l)));
+          finalLines = [...keep, ...added];
+        }
+        const resolveLine = (ref) => {
+          const r = String(ref || '').trim();
+          if (!r) return '';
+          const byAcc = finalLines.find(l => String(l.account || '').trim() === r.split(/\s+/)[0]);
+          if (byAcc) return byAcc.id;
+          return finalLines.find(l => normalize(l.name).trim() === normalize(r).trim())?.id || '';
+        };
+        if (data.reimbursements) {
+          if (replace) wipe('reimbursements', reimbursements);
+          data.reimbursements.forEach(({ lineRef, ...r }, i) => {
+            const id = String(base + i);
+            ops.push(b => b.set(col('reimbursements').doc(id), { id, ...r, line: resolveLine(lineRef) }));
+          });
+        }
+        if (data.ficha && (replace || applyFicha)) {
+          ops.push(b => b.set(db.collection('settings').doc('callsheet'), { ...DEFAULT_CALL_INFO, ...callInfo, ...data.ficha }, { merge: true }));
+        }
+
+        try {
+          await commitOps(ops);
+          setExcelImport(null);
+          setShowInbox(false);
+          goTab('tareas');
+        } catch (error) {
+          reportError('cargar el Excel', error);
+        }
       };
 
       // Arma los horarios del subtítulo a partir de las tareas con hora.
@@ -1246,6 +1975,9 @@
           callTime: f('callTime') || '',
           phone: f('phone').trim(),
           rate: parseFloat(f('rate')) > 0 ? parseFloat(f('rate')) : 0,
+          character: f('character').trim(),
+          scenes: f('scenes').trim(),
+          notes: '',
           paid: false
         }), 'agregar a la persona');
         e.target.reset();
@@ -1256,6 +1988,7 @@
       };
 
       const deletePerson = (p) => {
+        if (!requireOwner('quitar gente del llamado')) return;
         if (!window.confirm(`¿Quitar a "${p.name}" del llamado?`)) return;
         guard(db.collection('people').doc(String(p.id)).delete(), 'quitar a la persona');
       };
@@ -1266,7 +1999,8 @@
         if (!(total > 0)) return;
         const label = personCount(p) > 1 ? `${p.name} (${personCount(p)} × ${money(p.rate)})` : p.name;
         if (!window.confirm(`¿Registrar ${money(total)} en Caja por "${label}"?`)) return;
-        addReimbursement(`Pago talento: ${label}`, total, 'Producción', 'Talento / Extras');
+        addReimbursement(`Pago talento: ${label}`, total, 'Producción', 'Talento / Extras',
+          { line: (p.role === 'EXTRA' ? findLine(budgetLines, ['extra', 'publico']) : null)?.id || findLine(budgetLines, ['elenco', 'reparto', 'talento', 'extra'])?.id || '' });
         updatePerson(p.id, { paid: true });
       };
 
@@ -1277,7 +2011,8 @@
 
       const saveUberPrompt = (e) => {
         e.preventDefault();
-        if (addReimbursement(`Uber a ${uberPrompt.label}`, uberPrompt.amount, uberPrompt.paidBy, 'Transporte')) {
+        if (addReimbursement(`Uber a ${uberPrompt.label}`, uberPrompt.amount, uberPrompt.paidBy, 'Transporte',
+          { line: findLine(budgetLines, ['traslado', 'transporte', 'movilidad'])?.id || '' })) {
           setUberPrompt(null);
         }
       };
@@ -1290,12 +2025,15 @@
           item: editingReimb.item.trim(),
           amount: value,
           paidBy: editingReimb.paidBy.trim() || 'Guille',
-          category: EXPENSE_CATEGORIES.includes(editingReimb.category) ? editingReimb.category : 'Otro'
+          category: EXPENSE_CATEGORIES.includes(editingReimb.category) ? editingReimb.category : 'Otro',
+          line: editingReimb.line || '',
+          receipt: String(editingReimb.receipt || '').trim()
         }), 'guardar el gasto');
         setEditingReimb(null);
       };
 
       const deleteReimbursement = (r) => {
+        if (!requireOwner('borrar gastos')) return;
         if (!window.confirm(`¿Borrar el gasto "${r.item}"?`)) return;
         guard(db.collection('reimbursements').doc(String(r.id)).delete(), 'borrar el gasto');
       };
@@ -1319,13 +2057,53 @@
       const nextIsLate = Boolean(callIsToday && nextPendingTask && taskTime(nextPendingTask) && taskTime(nextPendingTask) < clock);
       const timedTasks = items.filter(i => taskTime(i)).sort(byTimeThenId);
 
+      // Retraso: cuánto va tarde la próxima tarea pendiente (solo si el llamado es hoy).
+      const lateBy = nextIsLate ? Math.max(0, clockToMin(clock) - clockToMin(taskTime(nextPendingTask))) : 0;
+      // Cierre estimado: el fin de la última tarea con hora (o el cierre escrito en la ficha) + el retraso.
+      const plannedWrap = (() => {
+        const ends = timedTasks.map(t => taskEnd(t) || taskTime(t)).filter(Boolean).sort();
+        const lastEnd = ends[ends.length - 1] || '';
+        const written = cellClock(callInfo.wrapTime);
+        return [lastEnd, written].filter(Boolean).sort().pop() || '';
+      })();
+      const projectedWrap = plannedWrap ? addMinutes(plannedWrap, lateBy) : '';
+      // Aviso de luz: alguna escena EXT de día pendiente terminaría (con el retraso) después del atardecer.
+      const sunsetAt = cellClock(callInfo.sunset);
+      const wrapOverSunset = Boolean(sunsetAt && items.some(i => i.status !== 'HECHO'
+        && String(i.dayNight).toUpperCase() === 'D' && String(i.intExt).toUpperCase().includes('EXT')
+        && (taskEnd(i) || taskTime(i)) && addMinutes(taskEnd(i) || taskTime(i), lateBy) > sunsetAt));
+      const deptNotes = parseDeptNotes(callInfo.deptNotes);
+
+      // Responsables posibles: gente individual (no los grupos de extras) + nombres ya usados en tareas.
+      const ownerOptions = [
+        ...people.filter(p => p.role !== 'EXTRA' || personCount(p) === 1).map(p => String(p.name || '').trim()),
+        ...items.map(i => String(i.owner || '').trim())
+      ].filter((name, idx, all) => name && all.findIndex(o => ownerKey(o) === ownerKey(name)) === idx)
+        .sort((a, b) => a.localeCompare(b, 'es'));
+      const personByOwner = (name) => people.find(p => ownerKey(p.name) === ownerKey(name));
+      const pendingFor = (name) => items.filter(i => i.status !== 'HECHO' && ownerKey(i.owner) === ownerKey(name)).length;
+      const unassignedPending = items.filter(i => i.status !== 'HECHO' && !String(i.owner || '').trim()).length;
+
       const totalPeople = people.reduce((sum, p) => sum + personCount(p), 0);
       const peopleByRole = ROLES.map(r => ({ ...r, list: people.filter(p => (p.role || 'CREW') === r.id) }))
         .map(r => ({ ...r, total: r.list.reduce((s, p) => s + personCount(p), 0) }));
       const talentCost = people.reduce((sum, p) => sum + (Number(p.rate) || 0) * personCount(p), 0);
 
       const totalSpent = reimbursements.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-      const budget = Number(callInfo.budget) || 0;
+      // Con partidas, el presupuesto es la suma de partidas + contingencia; sin partidas, el monto escrito.
+      const hasLines = budgetLines.length > 0;
+      const linesSubtotal = budgetLines.reduce((s, l) => s + (Number(l.projected) || 0), 0);
+      const contingencyPct = Number(callInfo.contingency) || 0;
+      const contingencyAmount = Math.round(linesSubtotal * contingencyPct) / 100;
+      const budget = hasLines ? linesSubtotal + contingencyAmount : (Number(callInfo.budget) || 0);
+      const lineById = (id) => budgetLines.find(l => l.id === id);
+      const realByLine = (id) => reimbursements.filter(r => r.line === id).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const unassignedSpent = reimbursements.filter(r => !lineById(r.line)).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const lineGroups = Object.entries(budgetLines.reduce((acc, l) => { (acc[accountGroup(l.account)] = acc[accountGroup(l.account)] || []).push(l); return acc; }, {}))
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .map(([g, lines]) => ({ g: Number(g), label: ACCOUNT_GROUPS[g] || 'Otros', lines,
+          projected: lines.reduce((s, l) => s + (Number(l.projected) || 0), 0),
+          real: lines.reduce((s, l) => s + realByLine(l.id), 0) }));
       const available = budget - totalSpent;
       const spentByCategory = EXPENSE_CATEGORIES.map(name => ({
         name,
@@ -1338,7 +2116,12 @@
         if (callInfo.callDate || callInfo.mainLocation) {
           text += `${[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}\n`;
         }
+        const keyTimes = KEY_TIMES.filter(k => callInfo[k.key]).map(k => `${k.label} ${formatClock(cellClock(callInfo[k.key])) || callInfo[k.key]}`);
+        if (keyTimes.length) text += `${keyTimes.join(' · ')}\n`;
+        if (callInfo.weather) text += `Clima: ${callInfo.weather}\n`;
+        if (callInfo.hospital) text += `Hospital: ${callInfo.hospital}\n`;
         if (callInfo.notes) text += `Notas: ${callInfo.notes}\n`;
+        parseDeptNotes(callInfo.deptNotes).forEach(d => { text += `${d.dept ? `${d.dept.toUpperCase()}: ` : ''}${d.note}\n`; });
         if (totalPeople) {
           text += `Gente: ${totalPeople} personas (${peopleByRole.filter(r => r.total).map(r => `${r.total} ${r.label.toLowerCase()}`).join(', ')})\n`;
         }
@@ -1350,7 +2133,8 @@
           items.filter(i => i.dept === cat).sort(byTimeThenId).forEach(i => {
             const isDone = i.status === 'HECHO';
             const t = taskTime(i);
-            const line = t ? `${formatClock(t)} ${stripLeadingTime(i.text)}` : i.text;
+            const range = t ? `${formatClock(t)}${taskEnd(i) ? `–${formatClock(taskEnd(i))}` : ''} ` : '';
+            const line = `${range}${sceneTag(i) ? `[${sceneTag(i)}] ` : ''}${t ? stripLeadingTime(i.text) : i.text}${i.owner ? ` (@${i.owner})` : ''}`;
             text += `${isDone ? '~' + line + '~' : '[ ] ' + line}\n`;
           });
           text += "\n";
@@ -1369,30 +2153,15 @@
       };
 
       const exportToExcel = () => {
-        const wb = XLSX.utils.book_new();
-        const wsKanban = XLSX.utils.json_to_sheet([...items].sort(byTimeThenId).map(i => ({ ID: i.id, Hora: formatClock(taskTime(i)), Tarea: taskTime(i) ? stripLeadingTime(i.text) : i.text, Estado: i.status, Categoria: i.dept, Tipo: i.acq })));
-        const wsCarga = XLSX.utils.json_to_sheet(loadItems.map(l => ({ Ítem: l.text, Categoria: l.cat, Listo: l.loaded ? 'SÍ' : 'NO' })));
-        const wsReimb = XLSX.utils.json_to_sheet(reimbursements.map(r => ({ Ítem: r.item, Categoria: expenseCategory(r), Monto: r.amount, PagadoPor: r.paidBy, Estado: r.status, Fecha: r.date })));
-        const wsPeople = XLSX.utils.json_to_sheet(people.map(p => ({ Nombre: p.name, Rol: roleLabel(p.role), Cantidad: personCount(p), Llamado: formatClock(p.callTime), Telefono: p.phone || '', PagoUnitario: Number(p.rate) || 0, PagoTotal: (Number(p.rate) || 0) * personCount(p), EnCaja: p.paid ? 'SÍ' : 'NO' })));
-        const wsResumen = XLSX.utils.json_to_sheet([
-          { Concepto: 'Presupuesto', Monto: budget },
-          { Concepto: 'Gastado', Monto: totalSpent },
-          { Concepto: 'Disponible', Monto: budget - totalSpent },
-          { Concepto: 'Pendiente de reembolso', Monto: totalReimbursement },
-          ...EXPENSE_CATEGORIES.map(name => ({ Concepto: `Gasto: ${name}`, Monto: spentByCategory.find(c => c.name === name)?.total || 0 }))
-        ]);
-
-        XLSX.utils.book_append_sheet(wb, wsKanban, "Plan de Produccion");
-        XLSX.utils.book_append_sheet(wb, wsCarga, "Equipos Carga");
-        XLSX.utils.book_append_sheet(wb, wsReimb, "Gastos");
-        XLSX.utils.book_append_sheet(wb, wsPeople, "Gente");
-        XLSX.utils.book_append_sheet(wb, wsResumen, "Resumen Caja");
-        XLSX.writeFile(wb, `${(callInfo.callName || 'Live_Sessions').replace(/\s+/g, '_')}.xlsx`);
+        const wb = buildWorkbook({ callInfo, items, categories, locations, loadItems, people, reimbursements, budgetLines });
+        XLSX.writeFile(wb, `${(callInfo.callName || 'Live_Sessions').replace(/[^\p{L}\p{N}]+/gu, '_')}.xlsx`);
       };
 
       const getFilteredItems = () => {
-        if (statusFilter === 'ALL') return items;
-        return items.filter(item => item.status === statusFilter);
+        let list = statusFilter === 'ALL' ? items : items.filter(item => item.status === statusFilter);
+        if (ownerFilter === '__none__') list = list.filter(i => !String(i.owner || '').trim());
+        else if (ownerFilter) list = list.filter(i => ownerKey(i.owner) === ownerKey(ownerFilter));
+        return list;
       };
 
       const getGroupedItems = () => {
@@ -1401,6 +2170,25 @@
         if (groupBy === 'alpha') {
           const sorted = [...filteredList].sort((a, b) => stripLeadingTime(a.text).localeCompare(stripLeadingTime(b.text), 'es', { sensitivity: 'base' }));
           return { 'Orden Alfabético (A-Z)': sorted };
+        }
+
+        if (groupBy === 'scene') {
+          const out = {};
+          [...filteredList].sort(byTimeThenId).forEach(i => {
+            const key = String(i.scene || '').trim() ? `Esc ${String(i.scene).trim()}${[i.intExt, i.dayNight].filter(Boolean).length ? ` · ${[i.intExt, i.dayNight].filter(Boolean).join('/')}` : ''}` : 'Sin escena';
+            (out[key] = out[key] || []).push(i);
+          });
+          return out;
+        }
+
+        if (groupBy === 'owner') {
+          const out = {};
+          [...filteredList].sort(byTimeThenId).forEach(i => {
+            const key = String(i.owner || '').trim() ? `@${i.owner.trim()}` : 'Sin responsable';
+            (out[key] = out[key] || []).push(i);
+          });
+          const keys = Object.keys(out).sort((a, b) => (a === 'Sin responsable') - (b === 'Sin responsable') || a.localeCompare(b, 'es'));
+          return keys.reduce((acc, k) => { acc[k] = out[k]; return acc; }, {});
         }
 
         if (groupBy === 'hora') {
@@ -1437,7 +2225,7 @@
 
       const grouped = getGroupedItems();
       // Un grupo cuyas tareas están todas hechas se muestra plegado (se puede abrir).
-      const isGroupDone = (title) => statusFilter === 'ALL' && groupBy !== 'alpha' && grouped[title].length > 0 && grouped[title].every(i => i.status === 'HECHO');
+      const isGroupDone = (title) => statusFilter === 'ALL' && groupBy !== 'alpha' && !ownerFilter && grouped[title].length > 0 && grouped[title].every(i => i.status === 'HECHO');
 
       return (
         <div className="min-h-screen w-full max-w-full overflow-x-clip">
@@ -1464,8 +2252,11 @@
 
               <header className="pb-4 border-b-2 border-[#0d0d0e] min-w-0">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-[11px] font-black uppercase tracking-widest text-zinc-600 leading-tight min-w-0">
-                    {doneTasksCount}/{items.length} listas
+                  <span className="font-mono text-[11px] font-black uppercase tracking-widest text-zinc-600 leading-tight min-w-0 flex items-center gap-2 flex-wrap">
+                    <span>{doneTasksCount}/{items.length} listas</span>
+                    {isOwner && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[9px] tracking-widest" title={user.email}>● Productor</span>
+                    )}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                   <button
@@ -1508,6 +2299,16 @@
                         <button type="button" onClick={() => { exportToExcel(); setShowMenu(false); }} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider hover:bg-[#c8ff2e] cursor-pointer">
                           Descargar Excel
                         </button>
+                        {user ? (
+                          <button type="button" onClick={signOut} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider hover:bg-[#c8ff2e] cursor-pointer">
+                            Salir
+                            <span className="block font-mono text-[9px] normal-case tracking-normal text-zinc-600 break-all">{user.email}{isOwner ? ' · productor' : ' · equipo'}</span>
+                          </button>
+                        ) : (
+                          <button type="button" onClick={signIn} className="block w-full text-left px-4 py-3 text-xs font-black uppercase tracking-wider bg-[#0d0d0e] text-[#c8ff2e] hover:bg-[#ff4d1a] hover:text-white cursor-pointer">
+                            Entrar como productor
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1519,10 +2320,39 @@
                     {callInfo.callName || 'Live Sessions'}
                   </button>
                 </h1>
-                {(callInfo.callDate || callInfo.mainLocation) && (
+                {(callInfo.callDate || callInfo.mainLocation || callInfo.productora) && (
                   <p className="mt-1 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-600 break-words">
-                    {[callInfo.callDate, callInfo.mainLocation].filter(Boolean).join(' • ')}
+                    {[callInfo.callDate, callInfo.mainLocation, callInfo.productora].filter(Boolean).join(' • ')}
                   </p>
+                )}
+
+                {(KEY_TIMES.some(k => callInfo[k.key]) || callInfo.weather || callInfo.hospital) && (
+                  <div className="mt-3 grid grid-cols-3 sm:grid-cols-6 gap-1.5 max-w-3xl">
+                    {KEY_TIMES.filter(k => callInfo[k.key]).map(k => (
+                      <div key={k.key} className={`rounded-2xl border-2 border-[#0d0d0e] px-2.5 py-1.5 min-w-0 ${k.key === 'firstShot' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'bg-white/30'}`}>
+                        <span className={`block font-mono text-[9px] font-black uppercase tracking-wider ${k.key === 'firstShot' ? '' : 'text-zinc-600'}`}>{k.label}</span>
+                        <span className="block text-base sm:text-lg font-black leading-tight">{formatClock(cellClock(callInfo[k.key])) || callInfo[k.key]}</span>
+                      </div>
+                    ))}
+                    {callInfo.weather && (
+                      <div className="rounded-2xl border-2 border-[#0d0d0e] px-2.5 py-1.5 min-w-0 bg-white/30">
+                        <span className="block font-mono text-[9px] font-black uppercase tracking-wider text-zinc-600">Clima</span>
+                        <span className="block text-sm font-black leading-tight break-words">{callInfo.weather}</span>
+                      </div>
+                    )}
+                    {callInfo.hospital && (
+                      <a
+                        href={getMapsUrl(callInfo.hospital)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Abrir en Maps: ${callInfo.hospital}`}
+                        className="rounded-2xl border-2 border-[#ff4d1a] px-2.5 py-1.5 min-w-0 bg-[#ff4d1a] text-white hover:bg-[#0d0d0e] transition-colors"
+                      >
+                        <span className="block font-mono text-[9px] font-black uppercase tracking-wider">Hospital</span>
+                        <span className="block text-xs font-black leading-tight break-words">{callInfo.hospital} ↗</span>
+                      </a>
+                    )}
+                  </div>
                 )}
                 {callInfo.callSubtitle ? (
                   <ul className="mt-3 border-l-4 border-[#ff4d1a] pl-3 space-y-1">
@@ -1577,6 +2407,7 @@
                         >
                           <span className="shrink-0">{loc.icon || '📍'}</span>
                           <span className="text-left leading-tight break-words min-w-0">{loc.label}</span>
+                          {loc.slot && <span className="ml-auto shrink-0 font-mono text-[9px] font-black uppercase text-zinc-600">{loc.slot}</span>}
                         </button>
 
                         {ready ? (
@@ -1615,6 +2446,9 @@
                       </span>
                     </div>
 
+                    <datalist id="slot-options">
+                      {['Mañana', 'Mediodía', 'Tarde', 'Noche'].map(o => <option key={o} value={o} />)}
+                    </datalist>
                     <form onSubmit={handleAddLocation} className="flex flex-col sm:flex-row gap-2.5 pb-4 border-b border-[#0d0d0e]/20 min-w-0">
                       <input
                         type="text"
@@ -1748,7 +2582,38 @@
                       >
                         Hora
                       </button>
+                      <button
+                        onClick={() => setGroupBy('scene')}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                          groupBy === 'scene' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        Esc.
+                      </button>
+                      <button
+                        onClick={() => setGroupBy('owner')}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase cursor-pointer ${
+                          groupBy === 'owner' ? 'bg-[#0d0d0e] text-[#c8ff2e]' : 'text-zinc-600 hover:text-[#0d0d0e]'
+                        }`}
+                      >
+                        Resp.
+                      </button>
                     </div>
+
+                    <select
+                      value={ownerFilter}
+                      onChange={(e) => setOwnerFilter(e.target.value)}
+                      aria-label="Ver tareas de"
+                      className={`px-3 h-8 rounded-full text-[11px] font-black uppercase tracking-wider focus:outline-none cursor-pointer ${
+                        ownerFilter ? 'bg-[#c8ff2e] border border-[#0d0d0e] text-[#0d0d0e]' : 'border border-[#0d0d0e]/30 text-zinc-600'
+                      }`}
+                    >
+                      <option value="">@ Todos</option>
+                      {ownerOptions.map(name => (
+                        <option key={name} value={name}>@{name} ({pendingFor(name)})</option>
+                      ))}
+                      <option value="__none__">Sin responsable ({unassignedPending})</option>
+                    </select>
 
                     <button
                       type="button"
@@ -1817,6 +2682,17 @@
                         />
                       </div>
 
+                      <div className="flex flex-wrap gap-4">
+                        <label className="flex flex-col">
+                          <span className="font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">ESCENA (OPCIONAL)</span>
+                          <input value={newTaskScene} onChange={(e) => setNewTaskScene(e.target.value)} placeholder="2" className="w-24 bg-transparent border-b border-[#0d0d0e] focus:border-[#ff4d1a] py-1.5 font-mono text-sm font-bold focus:outline-none" />
+                        </label>
+                        <label className="flex flex-col">
+                          <span className="font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">DURACIÓN (OPCIONAL)</span>
+                          <input value={newTaskDuration} onChange={(e) => setNewTaskDuration(e.target.value)} placeholder="45 o 1h 30m" className="w-32 bg-transparent border-b border-[#0d0d0e] focus:border-[#ff4d1a] py-1.5 font-mono text-sm font-bold focus:outline-none" />
+                        </label>
+                      </div>
+
                       <div>
                         <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
                           CATEGORÍA DEL LLAMADO
@@ -1859,24 +2735,92 @@
               {/* Bandeja: notas sueltas, llamadas con el director o pedazos del guión -> tareas */}
               {showInbox && (
                 <div
-                  onClick={(e) => { if (e.target === e.currentTarget) { setShowInbox(false); setInboxPreview(null); } }}
+                  onClick={(e) => { if (e.target === e.currentTarget) { setShowInbox(false); setInboxPreview(null); setExcelImport(null); } }}
                   className="fixed inset-0 bg-[#0d0d0e]/75 z-50 flex items-center justify-center p-3 sm:p-4 cursor-pointer"
                 >
                   <div className="cursor-auto w-full max-w-2xl max-h-full overflow-y-auto bg-[#ece8df] border-2 border-[#0d0d0e] p-4 sm:p-6 rounded-3xl shadow-[12px_12px_0px_#ff4d1a] space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <span className="font-mono text-xs font-black uppercase tracking-widest text-[#ff4d1a]">
-                        // BANDEJA DE NOTAS {inboxPreview ? '› REVISAR' : '(EN VIVO)'}
+                        // BANDEJA DE NOTAS {excelImport ? '› EXCEL' : inboxPreview ? '› REVISAR' : '(EN VIVO)'}
                       </span>
                       <button
                         type="button"
-                        onClick={() => { setShowInbox(false); setInboxPreview(null); }}
+                        onClick={() => { setShowInbox(false); setInboxPreview(null); setExcelImport(null); }}
                         className="font-mono text-xs font-black text-zinc-600 hover:text-[#0d0d0e] cursor-pointer"
                       >
                         [CERRAR]
                       </button>
                     </div>
 
-                    {!inboxPreview ? (
+                    {excelImport ? (
+                      <>
+                        <p className="text-sm font-black break-words">📄 {excelImport.fileName}</p>
+                        <div className="divide-y divide-[#0d0d0e]/15 border-y border-[#0d0d0e]/15">
+                          {[
+                            ['Ficha del llamado', excelImport.data.ficha && (excelImport.data.ficha.callName || 'sí')],
+                            ['Categorías', excelImport.data.categories?.length],
+                            ['Tareas', excelImport.data.tasks && `${excelImport.data.tasks.length} (${excelImport.data.tasks.filter(t => t.status === 'HECHO').length} hechas, ${excelImport.data.tasks.filter(t => t.time).length} con hora, ${new Set(excelImport.data.tasks.map(t => t.scene).filter(Boolean)).size} escenas)`],
+                            ['Locaciones', excelImport.data.locations?.length],
+                            ['Carga', excelImport.data.loadItems?.length],
+                            ['Gente', excelImport.data.people && `${excelImport.data.people.length} renglones · ${excelImport.data.people.reduce((s, p) => s + personCount(p), 0)} personas`],
+                            ['Partidas', excelImport.data.budgetLines && (isOwner
+                              ? `${excelImport.data.budgetLines.length} · ${money(excelImport.data.budgetLines.reduce((s, l) => s + l.projected, 0))} + contingencia`
+                              : 'solo el productor las carga')],
+                            ['Caja', excelImport.data.reimbursements && `${excelImport.data.reimbursements.length} gastos · ${money(excelImport.data.reimbursements.reduce((s, r) => s + r.amount, 0))}`]
+                          ].map(([label, value]) => (
+                            <div key={label} className="py-2 flex items-center justify-between gap-3 text-sm">
+                              <span className="font-black">{label}</span>
+                              <span className={`font-mono text-xs font-bold text-right ${value === undefined || value === null ? 'text-zinc-400' : ''}`}>
+                                {value === undefined || value === null ? 'no viene (no se toca)' : String(value)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {[
+                            ['replace', 'Reemplazar', 'El llamado queda igual al Excel. Borra y vuelve a crear las secciones que vienen.'],
+                            ['add', 'Sumar', 'Agrega lo del Excel a lo que ya hay. No borra nada.']
+                          ].filter(([mode]) => isOwner || mode === 'add').map(([mode, title, desc]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => setExcelImport({ ...excelImport, mode })}
+                              className={`text-left p-3 rounded-2xl border-2 cursor-pointer ${excelImport.mode === mode ? 'border-[#0d0d0e] bg-[#0d0d0e] text-[#ece8df]' : 'border-[#0d0d0e]/30'}`}
+                            >
+                              <span className={`block text-sm font-black uppercase ${excelImport.mode === mode ? 'text-[#c8ff2e]' : ''}`}>{excelImport.mode === mode ? '● ' : '○ '}{title}</span>
+                              <span className="block text-xs font-semibold mt-0.5">{desc}</span>
+                            </button>
+                          ))}
+                        </div>
+                        {!isOwner && (
+                          <p className="text-xs font-bold text-zinc-600">🔒 Reemplazar el llamado y cambiar la ficha es solo para el productor. Puedes sumar tareas, gente, carga y gastos.</p>
+                        )}
+                        {isOwner && excelImport.mode === 'add' && excelImport.data.ficha && (
+                          <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
+                            <input type="checkbox" checked={excelImport.applyFicha} onChange={(e) => setExcelImport({ ...excelImport, applyFicha: e.target.checked })} className="w-4 h-4 accent-[#0d0d0e]" />
+                            También actualizar la ficha del llamado
+                          </label>
+                        )}
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={applyExcelImport}
+                            className="px-5 py-2.5 rounded-full bg-[#0d0d0e] hover:bg-[#ff4d1a] text-[#c8ff2e] hover:text-white text-xs font-black uppercase tracking-widest transition-colors cursor-pointer"
+                          >
+                            {excelImport.mode === 'replace' ? 'Reemplazar llamado en vivo' : 'Sumar al llamado en vivo'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setExcelImport(null)}
+                            className="px-4 py-2.5 rounded-full border border-[#0d0d0e] text-xs font-black uppercase tracking-wider cursor-pointer"
+                          >
+                            ← Cancelar
+                          </button>
+                        </div>
+                      </>
+                    ) : !inboxPreview ? (
                       <>
                         <p className="text-xs sm:text-sm font-bold text-zinc-700">
                           Pega o escribe lo que vaya llegando: notas de la llamada con el director, pedazos del guión, pendientes. Una idea por línea. Se guarda sola y la ve todo el equipo.
@@ -1889,7 +2833,7 @@
                           className="w-full bg-white/40 border-2 border-[#0d0d0e] rounded-2xl p-3 text-sm font-semibold text-[#0d0d0e] focus:outline-none focus:border-[#ff4d1a] resize-y whitespace-pre-wrap"
                         />
                         <p className="font-mono text-[10px] text-zinc-600 leading-relaxed">
-                          TIPS: si la línea trae hora ("7am", "8:30 pm", "18:00") se agenda sola. Las líneas que empiezan con Titulo:, Fecha:, Locación: o Notas: llenan la ficha del llamado.
+                          TIPS: si la línea trae hora ("7am", "8:30 pm", "18:00") se agenda sola. @Nombre asigna responsable. [Categoría] al final la asigna (si no existe, se crea). ✓ al inicio la marca como hecha. Las líneas Titulo:, Subtitulo:, Fecha:, Locación:, Notas: y Presupuesto: llenan la ficha. Con "Subir Excel" cargas el Excel que descarga la app (o uno lleno a mano con ese formato).
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -1900,6 +2844,10 @@
                           >
                             Convertir en tareas →
                           </button>
+                          <label className="px-4 py-2.5 rounded-full border-2 border-[#0d0d0e] bg-[#c8ff2e] text-xs font-black uppercase tracking-wider cursor-pointer hover:bg-[#0d0d0e] hover:text-[#c8ff2e]">
+                            📄 Subir Excel
+                            <input type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={handleExcelFile} className="hidden" />
+                          </label>
                           {inboxText.trim() && (
                             <button
                               type="button"
@@ -1913,7 +2861,12 @@
                       </>
                     ) : (
                       <>
-                        {Object.keys(inboxPreview.fields).length > 0 && (
+                        {Object.keys(inboxPreview.fields).length > 0 && !isOwner && (
+                          <p className="p-3 rounded-2xl border-2 border-dashed border-[#0d0d0e]/40 text-xs font-bold text-zinc-700">
+                            🔒 Las líneas de ficha (Titulo, Fecha, Locación…) se ignoran: solo el productor cambia la ficha.
+                          </p>
+                        )}
+                        {Object.keys(inboxPreview.fields).length > 0 && isOwner && (
                           <label className="flex items-start gap-3 p-3 rounded-2xl border-2 border-[#0d0d0e] bg-[#c8ff2e]/40 cursor-pointer">
                             <input
                               type="checkbox"
@@ -1925,13 +2878,16 @@
                               <span className="block font-mono text-[10px] font-black uppercase tracking-widest">Actualizar ficha del llamado</span>
                               {Object.entries(inboxPreview.fields).map(([k, v]) => (
                                 <span key={k} className="block text-sm font-bold break-words">
-                                  {{ callName: 'Nombre', callDate: 'Fecha', mainLocation: 'Locación', notes: 'Notas' }[k]}: {v}
+                                  {{ callName: 'Nombre', callSubtitle: 'Subtítulo', callDate: 'Fecha', mainLocation: 'Locación', notes: 'Notas', budget: 'Presupuesto' }[k]}: {k === 'budget' ? money(v) : v}
                                 </span>
                               ))}
                             </span>
                           </label>
                         )}
 
+                        <datalist id="owner-options">
+                          {ownerOptions.map(name => <option key={name} value={name} />)}
+                        </datalist>
                         <div className="divide-y divide-[#0d0d0e]/15 border-y border-[#0d0d0e]/15">
                           {inboxPreview.tasks.length === 0 && (
                             <p className="py-4 text-sm font-bold text-zinc-600">No hay tareas, solo datos de la ficha.</p>
@@ -1945,6 +2901,14 @@
                                 aria-label="Incluir tarea"
                                 className="w-4 h-4 accent-[#0d0d0e] shrink-0"
                               />
+                              <button
+                                type="button"
+                                onClick={() => updatePreviewTask(t.key, { done: !t.done })}
+                                title={t.done ? 'Entra como hecha' : 'Entra como pendiente'}
+                                className={`shrink-0 px-2 h-7 rounded-full font-mono text-[9px] font-black uppercase cursor-pointer ${t.done ? 'bg-[#00a878] text-white' : 'border border-[#0d0d0e]/30 text-zinc-500'}`}
+                              >
+                                {t.done ? 'Hecho ✓' : 'Pend.'}
+                              </button>
                               <input
                                 type="time"
                                 value={t.time}
@@ -1959,13 +2923,28 @@
                                 aria-label="Tarea"
                                 className="flex-1 min-w-[160px] bg-transparent border-b border-[#0d0d0e]/40 text-sm font-bold focus:outline-none focus:border-[#ff4d1a]"
                               />
+                              <input
+                                type="text"
+                                list="owner-options"
+                                value={t.owner || ''}
+                                onChange={(e) => updatePreviewTask(t.key, { owner: e.target.value.replace(/^@/, '') })}
+                                placeholder="@responsable"
+                                aria-label="Responsable"
+                                className="w-32 bg-transparent border-b border-[#0d0d0e]/40 text-xs font-black focus:outline-none focus:border-[#ff4d1a]"
+                              />
                               <select
                                 value={t.dept}
                                 onChange={(e) => updatePreviewTask(t.key, { dept: e.target.value })}
                                 aria-label="Categoría"
                                 className="max-w-full bg-transparent border border-[#0d0d0e]/30 rounded-full px-3 h-8 text-[10px] font-black uppercase focus:outline-none"
                               >
-                                {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                                {[...categories.map(c => c.name), ...inboxPreview.tasks.map(x => x.dept)]
+                                  .filter((name, idx, all) => name && all.indexOf(name) === idx)
+                                  .map(name => (
+                                    <option key={name} value={name}>
+                                      {name}{categories.some(c => c.name === name) ? '' : ' (nueva)'}
+                                    </option>
+                                  ))}
                               </select>
                             </div>
                           ))}
@@ -2041,11 +3020,16 @@
                   {nextPendingTask && (
                     <div className="p-4 rounded-3xl bg-[#0d0d0e] text-[#ece8df] border-2 border-[#0d0d0e] shadow-[6px_6px_0px_#ff4d1a] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
                           <span className="w-2 h-2 rounded-full bg-[#c8ff2e]"></span>
                           <span className="font-mono text-[10px] font-black uppercase tracking-widest text-[#c8ff2e]">
                             PRÓXIMO MOVIMIENTO EN SET • {nextPendingTask.dept}
                           </span>
+                          {sceneTag(nextPendingTask) && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#c8ff2e] text-[#0d0d0e] font-mono text-[9px] font-black uppercase tracking-wider whitespace-nowrap">
+                              {sceneTag(nextPendingTask)}
+                            </span>
+                          )}
                           {nextIsLate && (
                             <span className="px-2 py-0.5 rounded-full bg-[#ff4d1a] text-white font-mono text-[9px] font-black uppercase tracking-widest">
                               Atrasado
@@ -2054,17 +3038,52 @@
                         </div>
                         <p className="text-base sm:text-lg font-black text-white whitespace-pre-wrap break-words leading-tight">
                           {taskTime(nextPendingTask) && (
-                            <span className="text-[#c8ff2e]">{formatClock(taskTime(nextPendingTask))} · </span>
+                            <span className="text-[#c8ff2e]">
+                              {formatClock(taskTime(nextPendingTask))}{taskEnd(nextPendingTask) ? ` → ${formatClock(taskEnd(nextPendingTask))}` : ''} ·{' '}
+                            </span>
                           )}
                           {taskTime(nextPendingTask) ? stripLeadingTime(nextPendingTask.text) : nextPendingTask.text}
                         </p>
+                        <p className="mt-1 font-mono text-[11px] font-black uppercase tracking-wider text-[#ece8df]/70">
+                          {[nextPendingTask.owner ? `@${nextPendingTask.owner}` : 'Sin responsable', formatDuration(taskDuration(nextPendingTask)), nextPendingTask.pages && `${nextPendingTask.pages} pág`].filter(Boolean).join(' · ')}
+                        </p>
+                        {(lateBy > 0 || projectedWrap) && (
+                          <p className={`mt-2 inline-block rounded-xl px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider ${lateBy > 0 ? 'bg-[#ffb199] text-[#0d0d0e]' : 'bg-[#ece8df]/15 text-[#ece8df]'}`}>
+                            {lateBy > 0 ? `Vas +${formatDuration(lateBy)} · ` : ''}
+                            {projectedWrap ? `Cierre estimado ${formatClock(projectedWrap)}` : ''}
+                            {wrapOverSunset ? ' · ¡Escena EXT de día después del atardecer!' : ''}
+                          </p>
+                        )}
                       </div>
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                      {nextPendingTask.owner && phoneDigits(personByOwner(nextPendingTask.owner)?.phone).length >= 8 && (
+                        <a
+                          href={whatsappUrl(personByOwner(nextPendingTask.owner).phone, `${callInfo.callName}: ${taskTime(nextPendingTask) ? formatClock(taskTime(nextPendingTask)) + ' · ' : ''}${stripLeadingTime(nextPendingTask.text)}`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-full border border-[#c8ff2e] text-[#c8ff2e] hover:bg-[#c8ff2e] hover:text-[#0d0d0e] text-xs font-black uppercase tracking-wider transition-colors"
+                        >
+                          Avisar ↗
+                        </a>
+                      )}
                       <button
                         onClick={() => toggleTaskStatus(nextPendingTask.id, nextPendingTask.status)}
                         className="px-4 py-2 rounded-full bg-[#c8ff2e] hover:bg-[#ff4d1a] text-[#0d0d0e] hover:text-white text-xs font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
                       >
                         MARCAR HECHO ✓
                       </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {deptNotes.length > 0 && (
+                    <div className="p-4 rounded-3xl border-2 border-[#0d0d0e] bg-white/30 space-y-2">
+                      <span className="block font-mono text-[10px] font-black uppercase tracking-widest">Notas por departamento</span>
+                      {deptNotes.map((d, i) => (
+                        <p key={i} className="text-sm leading-snug break-words">
+                          {d.dept && <b className="uppercase">{d.dept} · </b>}{d.note}
+                        </p>
+                      ))}
                     </div>
                   )}
 
@@ -2108,6 +3127,7 @@
                             onUpdateField={updateTaskField}
                             onToggleStatus={toggleTaskStatus}
                             onDeleteTask={deleteTask}
+                            ownerOptions={ownerOptions}
                           />
                         ))}
                       </div>}
@@ -2244,7 +3264,7 @@
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                     {peopleByRole.map(r => (
                       <div key={r.id} className={`p-3 rounded-2xl border-2 ${r.total ? 'border-[#0d0d0e] bg-white/30' : 'border-[#0d0d0e]/20 text-zinc-400'}`}>
                         <span className="block font-mono text-[9px] font-black uppercase tracking-widest leading-tight">{r.label}</span>
@@ -2272,6 +3292,8 @@
                       <span className="block font-mono text-[9px] font-black uppercase text-zinc-500">Llamado</span>
                       <input name="callTime" type="time" className="w-full bg-transparent border-b-2 border-[#0d0d0e] py-1.5 font-mono text-sm font-bold focus:outline-none" />
                     </label>
+                    <input name="character" placeholder="Personaje o puesto (ej. Mesonero 1, DP)" className="col-span-2 sm:col-span-5 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-1 py-2 text-sm font-bold focus:outline-none" />
+                    <input name="scenes" placeholder="Escenas (ej. 1, 11)" className="col-span-1 sm:col-span-2 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-1 py-2 text-sm font-bold focus:outline-none" />
                     <input name="phone" type="tel" inputMode="tel" placeholder="Teléfono" className="col-span-1 sm:col-span-3 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-1 py-2 text-sm font-bold focus:outline-none" />
                     <label className="col-span-1 sm:col-span-3 min-w-0">
                       <span className="block font-mono text-[9px] font-black uppercase text-zinc-500">Pago c/u (opcional)</span>
@@ -2284,7 +3306,7 @@
 
                   {people.length === 0 && (
                     <p className="py-6 text-center text-sm font-bold text-zinc-600">
-                      Todavía no hay nadie. Agrega a los principales, los secundarios, un renglón "Extras" con la cantidad, y al crew.
+                      Todavía no hay nadie. Agrega a los principales, los secundarios, los cameos, un renglón "Extras" con la cantidad, y al crew.
                     </p>
                   )}
 
@@ -2301,9 +3323,33 @@
                               <p className="font-extrabold text-sm sm:text-base break-words">
                                 {p.name}{personCount(p) > 1 && <span className="text-[#ff4d1a]"> ×{personCount(p)}</span>}
                               </p>
+                              {p.character && (
+                                <p className="text-xs font-bold text-zinc-700 break-words">
+                                  {['CREW', 'CLIENTE'].includes(p.role || 'CREW') ? '' : 'como '}<span className="text-[#b8360f] uppercase">{p.character}</span>
+                                </p>
+                              )}
+                              {String(p.scenes || '').trim() && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {String(p.scenes).split(/\s*(?:,|;|&|\by\b)\s*/).map(x => x.trim()).filter(Boolean).map(sc => (
+                                    <span key={sc} className="px-2 h-6 inline-flex items-center rounded-full bg-[#c8ff2e] border border-[#0d0d0e] font-mono text-[9px] font-black uppercase">Esc {sc}</span>
+                                  ))}
+                                </div>
+                              )}
+                              {p.notes && (
+                                <p className="mt-1 text-[11px] leading-snug bg-white/50 rounded-xl px-2.5 py-1.5 break-words"><b>Vestuario / notas:</b> {p.notes}</p>
+                              )}
                               <span className="font-mono text-[11px] text-zinc-600">
                                 {[p.callTime && `Llamado ${formatClock(p.callTime)}`, p.phone, Number(p.rate) > 0 && `${money(p.rate)} c/u`].filter(Boolean).join(' • ') || 'Sin datos extra'}
                               </span>
+                              {pendingFor(p.name) > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setOwnerFilter(p.name); setStatusFilter('POR_HACER'); goTab('tareas'); }}
+                                  className="block mt-1 font-mono text-[10px] font-black uppercase tracking-wider text-[#ff4d1a] underline cursor-pointer"
+                                >
+                                  {pendingFor(p.name)} {pendingFor(p.name) === 1 ? 'tarea pendiente' : 'tareas pendientes'} →
+                                </button>
+                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <button type="button" title="Uno menos" onClick={() => updatePerson(p.id, { count: Math.max(1, personCount(p) - 1) })} className="w-8 h-8 rounded-full border border-[#0d0d0e] font-black cursor-pointer">−</button>
@@ -2321,8 +3367,30 @@
                                   <button type="button" onClick={() => chargePerson(p)} className="px-3 h-8 rounded-full bg-[#ff4d1a] text-white text-[10px] font-black uppercase cursor-pointer">→ Caja {money((Number(p.rate) || 0) * personCount(p))}</button>
                                 )
                               )}
+                              <button type="button" title="Editar datos" onClick={() => setEditingPerson({ id: p.id, character: p.character || '', scenes: p.scenes || '', notes: p.notes || '', callTime: p.callTime || '', phone: p.phone || '' })} className="px-3 h-8 rounded-full border border-[#0d0d0e] text-[10px] font-black uppercase cursor-pointer">Editar</button>
                               <button type="button" title="Quitar" onClick={() => deletePerson(p)} className="w-8 h-8 rounded-full text-zinc-500 hover:text-white hover:bg-[#ff4d1a] font-black cursor-pointer">×</button>
                             </div>
+                            {editingPerson?.id === p.id && (
+                              <form
+                                onSubmit={(e) => { e.preventDefault(); const { id, ...changes } = editingPerson; updatePerson(id, Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, String(v).trim()]))); setEditingPerson(null); }}
+                                className="w-full grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 rounded-2xl border-2 border-[#0d0d0e] bg-white/40"
+                              >
+                                <label className="col-span-2 sm:col-span-2 flex flex-col"><span className="font-mono text-[9px] font-black uppercase text-zinc-600">Personaje / puesto</span>
+                                  <input value={editingPerson.character} onChange={(e) => setEditingPerson({ ...editingPerson, character: e.target.value })} className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none" /></label>
+                                <label className="flex flex-col"><span className="font-mono text-[9px] font-black uppercase text-zinc-600">Escenas</span>
+                                  <input value={editingPerson.scenes} onChange={(e) => setEditingPerson({ ...editingPerson, scenes: e.target.value })} placeholder="1, 11" className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none" /></label>
+                                <label className="flex flex-col"><span className="font-mono text-[9px] font-black uppercase text-zinc-600">Llamado</span>
+                                  <input type="time" value={editingPerson.callTime} onChange={(e) => setEditingPerson({ ...editingPerson, callTime: e.target.value })} className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none" /></label>
+                                <label className="col-span-2 flex flex-col"><span className="font-mono text-[9px] font-black uppercase text-zinc-600">Teléfono</span>
+                                  <input type="tel" value={editingPerson.phone} onChange={(e) => setEditingPerson({ ...editingPerson, phone: e.target.value })} className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none" /></label>
+                                <label className="col-span-2 sm:col-span-6 flex flex-col"><span className="font-mono text-[9px] font-black uppercase text-zinc-600">Vestuario / utilería / notas</span>
+                                  <textarea rows={2} value={editingPerson.notes} onChange={(e) => setEditingPerson({ ...editingPerson, notes: e.target.value })} className="bg-transparent border-b-2 border-[#0d0d0e] text-sm font-semibold focus:outline-none resize-y" /></label>
+                                <div className="col-span-2 sm:col-span-6 flex gap-2">
+                                  <button type="submit" className="px-4 h-9 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[10px] font-black uppercase cursor-pointer">Guardar</button>
+                                  <button type="button" onClick={() => setEditingPerson(null)} className="px-4 h-9 rounded-full border border-[#0d0d0e] text-[10px] font-black uppercase cursor-pointer">Cancelar</button>
+                                </div>
+                              </form>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -2355,6 +3423,12 @@
 
                   {/* Presupuesto del llamado */}
                   <div className="grid grid-cols-3 gap-2">
+                    {hasLines ? (
+                    <div className="p-2.5 sm:p-3 min-w-0 rounded-2xl border-2 border-[#0d0d0e] bg-white/30" title="Suma de partidas + contingencia">
+                      <span className="block font-mono text-[9px] font-black uppercase tracking-widest">Presupuesto</span>
+                      <span className="block text-lg sm:text-2xl font-black">{money(budget)}</span>
+                    </div>
+                    ) : (
                     <form onSubmit={saveBudget} className="p-2.5 sm:p-3 min-w-0 rounded-2xl border-2 border-[#0d0d0e] bg-white/30">
                       <span className="block font-mono text-[9px] font-black uppercase tracking-widest">Presupuesto</span>
                       <div className="flex items-center gap-1">
@@ -2369,10 +3443,13 @@
                           onBlur={saveBudget}
                           placeholder="0"
                           aria-label="Presupuesto del llamado"
+                          disabled={!isOwner}
+                          title={isOwner ? '' : 'Solo el productor cambia el presupuesto'}
                           className="w-full min-w-0 bg-transparent text-lg sm:text-2xl font-black focus:outline-none border-b border-dashed border-[#0d0d0e]/40 focus:border-[#ff4d1a]"
                         />
                       </div>
                     </form>
+                    )}
                     <div className="p-2.5 sm:p-3 min-w-0 rounded-2xl border-2 border-[#0d0d0e]">
                       <span className="block font-mono text-[9px] font-black uppercase tracking-widest">Gastado</span>
                       <span className="block text-lg sm:text-2xl font-black">{money(totalSpent)}</span>
@@ -2389,7 +3466,90 @@
                     </div>
                   )}
 
-                  {spentByCategory.length > 0 && (
+                  <section className="space-y-2 min-w-0">
+                    <div className="flex items-baseline justify-between gap-3 border-b-2 border-[#0d0d0e] pb-1">
+                      <h3 className="text-lg sm:text-2xl font-black uppercase">Partidas</h3>
+                      <span className="font-mono text-[10px] font-black uppercase text-zinc-600">Real / proyectado</span>
+                    </div>
+                    {!hasLines && (
+                      <p className="text-xs font-bold text-zinc-600">
+                        Sin partidas: el presupuesto es el monto de arriba. Agrega partidas (o súbelas en el Excel, hoja Partidas) para ver real contra proyectado por línea.
+                      </p>
+                    )}
+                    {lineGroups.map(grp => (
+                      <div key={grp.g} className="space-y-0.5">
+                        <div className="flex justify-between gap-2 rounded-lg bg-[#0d0d0e] text-[#c8ff2e] px-3 py-1.5 font-mono text-[10px] font-black uppercase">
+                          <span className="truncate">{grp.g === 9 ? '' : `${grp.g}000 · `}{grp.label}</span>
+                          <span className="shrink-0">{money(grp.real)} / {money(grp.projected)}</span>
+                        </div>
+                        {grp.lines.map(l => {
+                          const real = realByLine(l.id);
+                          const pct = Number(l.projected) > 0 ? Math.min(100, Math.round((real / Number(l.projected)) * 100)) : (real > 0 ? 100 : 0);
+                          const over = real > (Number(l.projected) || 0) && real > 0;
+                          return editingLine?.id === l.id ? (
+                            <form key={l.id} onSubmit={saveBudgetLine} className="flex flex-wrap items-end gap-2 px-1 py-2">
+                              <input aria-label="Cuenta" value={editingLine.account} onChange={(e) => setEditingLine({ ...editingLine, account: e.target.value })} className="w-16 bg-transparent border-b-2 border-[#0d0d0e] font-mono text-xs font-bold focus:outline-none" />
+                              <input aria-label="Partida" value={editingLine.name} onChange={(e) => setEditingLine({ ...editingLine, name: e.target.value })} className="flex-1 min-w-[140px] bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none" />
+                              <input aria-label="Proyectado" type="number" min="0" step="0.01" value={editingLine.projected} onChange={(e) => setEditingLine({ ...editingLine, projected: e.target.value })} className="w-24 bg-transparent border-b-2 border-[#0d0d0e] font-mono text-sm font-bold focus:outline-none" />
+                              <button type="submit" className="px-3 h-8 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[10px] font-black uppercase cursor-pointer">Guardar</button>
+                              <button type="button" onClick={() => setEditingLine(null)} className="px-3 h-8 rounded-full border border-[#0d0d0e] text-[10px] font-black uppercase cursor-pointer">Cancelar</button>
+                              <button type="button" onClick={() => deleteBudgetLine(l)} className="px-3 h-8 rounded-full text-[10px] font-black uppercase text-zinc-600 hover:bg-[#ff4d1a] hover:text-white cursor-pointer">Borrar</button>
+                            </form>
+                          ) : (
+                            <button
+                              key={l.id}
+                              type="button"
+                              onClick={() => isOwner && setEditingLine({ id: l.id, account: l.account || '', name: l.name || '', projected: String(l.projected ?? '') })}
+                              title={isOwner ? 'Editar partida' : ''}
+                              className={`w-full text-left grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 px-1 py-1.5 rounded-lg ${isOwner ? 'hover:bg-white/50 cursor-pointer' : 'cursor-default'}`}
+                            >
+                              <span className="font-mono text-[10px] text-zinc-600">{l.account}</span>
+                              <span className="min-w-0">
+                                <span className="block text-sm font-bold truncate">{l.name}</span>
+                                {real > 0 && (
+                                  <span className="block h-1.5 mt-0.5 bg-[#0d0d0e]/10 rounded-full overflow-hidden">
+                                    <span className={`block h-full ${over ? 'bg-[#b8360f]' : 'bg-[#ff4d1a]'}`} style={{ width: `${pct}%` }}></span>
+                                  </span>
+                                )}
+                              </span>
+                              <span className={`font-mono text-[11px] font-black text-right ${over ? 'text-[#b8360f]' : ''}`}>{money(real)} / {money(l.projected)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                    {hasLines && (
+                      <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 px-1 py-2 border-t-2 border-dashed border-[#0d0d0e]/40">
+                        <span className="font-mono text-[10px] text-zinc-600">—</span>
+                        <span className="flex items-center gap-2 text-sm font-black min-w-0">
+                          Contingencia
+                          <input
+                            type="number" min="0" max="100" step="1" inputMode="numeric"
+                            value={contDraft}
+                            onChange={(e) => setContDraft(e.target.value)}
+                            onBlur={saveContingency}
+                            disabled={!isOwner}
+                            aria-label="Porcentaje de contingencia"
+                            className="w-12 bg-transparent border-b border-dashed border-[#0d0d0e]/50 font-mono text-xs font-black text-center focus:outline-none disabled:opacity-70"
+                          />%
+                        </span>
+                        <span className="font-mono text-[11px] font-black text-right">{money(contingencyAmount)}</span>
+                      </div>
+                    )}
+                    {hasLines && unassignedSpent > 0 && (
+                      <p className="font-mono text-[10px] font-black uppercase text-[#b8360f]">Gastos sin partida: {money(unassignedSpent)}</p>
+                    )}
+                    {isOwner && (
+                      <form onSubmit={addBudgetLine} className="flex flex-wrap items-end gap-2 pt-1">
+                        <input name="account" placeholder="Cuenta (2500)" aria-label="Cuenta" className="w-24 bg-transparent border-b-2 border-[#0d0d0e] font-mono text-xs font-bold focus:outline-none" />
+                        <input name="name" required placeholder="Partida (ej. Catering / traslados)" aria-label="Partida" className="flex-1 min-w-[160px] bg-transparent border-b-2 border-[#0d0d0e] text-sm font-bold focus:outline-none" />
+                        <input name="projected" type="number" min="0" step="0.01" placeholder="Proyectado $" aria-label="Proyectado" className="w-28 bg-transparent border-b-2 border-[#0d0d0e] font-mono text-sm font-bold focus:outline-none" />
+                        <button type="submit" className="px-4 h-9 rounded-full border-2 border-[#0d0d0e] text-[10px] font-black uppercase cursor-pointer hover:bg-[#c8ff2e]">+ Partida</button>
+                      </form>
+                    )}
+                  </section>
+
+                  {!hasLines && spentByCategory.length > 0 && (
                     <div className="space-y-1.5">
                       {spentByCategory.map(c => (
                         <div key={c.name} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3">
@@ -2407,7 +3567,7 @@
                     onSubmit={(e) => {
                       e.preventDefault();
                       const field = (name) => e.target.elements.namedItem(name).value;
-                      addReimbursement(field('item'), field('amount'), field('paidBy'), field('category'));
+                      addReimbursement(field('item'), field('amount'), field('paidBy'), field('category'), { line: hasLines ? field('line') : '', receipt: field('receipt') });
                       e.target.reset();
                     }}
                     className="flex flex-col sm:flex-row sm:flex-wrap gap-3 pb-4 border-b border-[#0d0d0e]/20 min-w-0"
@@ -2418,14 +3578,26 @@
                       placeholder="Concepto (ej. Taxi Tacubaya, Cintas, Pilas)"
                       className="flex-1 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none"
                     />
+                    {hasLines && (
+                      <select name="line" defaultValue="" aria-label="Partida" className="w-full sm:w-52 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-2 text-xs font-black uppercase text-[#0d0d0e] focus:outline-none">
+                        <option value="">Sin partida</option>
+                        {budgetLines.map(l => <option key={l.id} value={l.id}>{l.account} {l.name}</option>)}
+                      </select>
+                    )}
                     <select
                       name="category"
                       defaultValue="Transporte"
                       aria-label="Tipo de gasto"
-                      className="w-full sm:w-40 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-2 text-xs font-black uppercase text-[#0d0d0e] focus:outline-none"
+                      className={`w-full sm:w-40 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-2 text-xs font-black uppercase text-[#0d0d0e] focus:outline-none ${hasLines ? 'hidden' : ''}`}
                     >
                       {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
+                    <input
+                      name="receipt"
+                      placeholder="# Recibo"
+                      aria-label="Número de recibo"
+                      className="w-full sm:w-28 min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-2 text-sm font-mono font-bold text-[#0d0d0e] focus:outline-none"
+                    />
                     <input
                       name="paidBy"
                       defaultValue="Guille"
@@ -2454,9 +3626,17 @@
                     {reimbursements.map(r => editingReimb?.id === r.id ? (
                       <form key={r.id} onSubmit={saveReimbursement} className="py-4 px-2 flex flex-wrap items-center gap-2 min-w-0">
                         <input aria-label="Concepto" required value={editingReimb.item} onChange={(e) => setEditingReimb({ ...editingReimb, item: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none flex-1" />
-                        <select aria-label="Tipo de gasto" value={editingReimb.category} onChange={(e) => setEditingReimb({ ...editingReimb, category: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-1 text-[11px] font-black uppercase focus:outline-none">
-                          {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                        {hasLines ? (
+                          <select aria-label="Partida" value={editingReimb.line || ''} onChange={(e) => setEditingReimb({ ...editingReimb, line: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-1 text-[11px] font-black uppercase focus:outline-none">
+                            <option value="">Sin partida</option>
+                            {budgetLines.map(l => <option key={l.id} value={l.id}>{l.account} {l.name}</option>)}
+                          </select>
+                        ) : (
+                          <select aria-label="Tipo de gasto" value={editingReimb.category} onChange={(e) => setEditingReimb({ ...editingReimb, category: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] px-1 py-1 text-[11px] font-black uppercase focus:outline-none">
+                            {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        )}
+                        <input aria-label="Número de recibo" placeholder="# Recibo" value={editingReimb.receipt || ''} onChange={(e) => setEditingReimb({ ...editingReimb, receipt: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-mono font-bold focus:outline-none w-24" />
                         <input aria-label="Quién pagó" value={editingReimb.paidBy} onChange={(e) => setEditingReimb({ ...editingReimb, paidBy: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none w-28" />
                         <input aria-label="Monto" type="number" min="0.01" step="0.01" required value={editingReimb.amount} onChange={(e) => setEditingReimb({ ...editingReimb, amount: e.target.value })} className="min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] px-2 py-1 text-sm font-bold focus:outline-none w-28" />
                         <button type="submit" className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">Guardar</button>
@@ -2467,8 +3647,9 @@
                         <div className="min-w-0">
                           <p className="font-extrabold text-sm sm:text-base text-[#0d0d0e] break-words">{r.item}</p>
                           <span className="font-mono text-[11px] text-zinc-600">
-                            {r.date} • {r.paidBy} • <span className="text-[#ff4d1a] font-black uppercase">{expenseCategory(r)}</span>
+                            {r.date} • {r.paidBy} • <span className="text-[#b8360f] font-black uppercase">{hasLines ? (lineById(r.line) ? `${lineById(r.line).account} ${lineById(r.line).name}` : 'Sin partida') : expenseCategory(r)}</span>
                           </span>
+                          {r.receipt && <span className="block font-mono text-[10px] font-black"><span className="bg-[#c8ff2e] px-1.5 rounded">RECIBO #{String(r.receipt).replace(/^#/, '')}</span></span>}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono font-black text-sm text-[#0d0d0e]">
@@ -2484,7 +3665,7 @@
                           >
                             {r.status}
                           </button>
-                          <button type="button" title="Editar gasto" onClick={() => setEditingReimb({ id: r.id, item: r.item || '', paidBy: r.paidBy || '', amount: String(r.amount ?? ''), category: expenseCategory(r) })} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">✏️</button>
+                          <button type="button" title="Editar gasto" onClick={() => setEditingReimb({ id: r.id, item: r.item || '', paidBy: r.paidBy || '', amount: String(r.amount ?? ''), category: expenseCategory(r), line: r.line || '', receipt: r.receipt || '' })} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">✏️</button>
                           <button type="button" title="Borrar gasto" onClick={() => deleteReimbursement(r)} className="px-3 py-1 rounded-full border border-[#0d0d0e] text-[11px] font-black uppercase cursor-pointer">×</button>
                         </div>
                       </div>
@@ -2525,7 +3706,19 @@
                     <span className="block text-base sm:text-lg font-black uppercase">✍ Abrir bandeja de notas → tareas{inboxText.trim() ? ' (tiene notas)' : ''}</span>
                   </button>
 
+                  {!isOwner && (
+                    <div className="p-3 rounded-2xl border-2 border-dashed border-[#0d0d0e]/40 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-700">🔒 Solo el productor cambia la ficha del llamado.</span>
+                      {!user && (
+                        <button type="button" onClick={signIn} className="px-3 h-8 rounded-full bg-[#0d0d0e] text-[#c8ff2e] text-[10px] font-black uppercase tracking-wider cursor-pointer">
+                          Entrar como productor
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <form onSubmit={handleSaveCallInfo} className="space-y-5 min-w-0">
+                    <fieldset disabled={!isOwner} className="space-y-5 min-w-0 disabled:opacity-60">
                     <div>
                       <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
                         NOMBRE DEL LLAMADO
@@ -2593,6 +3786,32 @@
                       </div>
                     </div>
 
+                    <div className="p-3 sm:p-4 rounded-3xl border-2 border-[#0d0d0e]/25 space-y-4">
+                      <span className="block font-mono text-[10px] font-black uppercase tracking-widest text-[#0d0d0e]">HORARIOS CLAVE Y SEGURIDAD (SALEN ARRIBA, EN EL ENCABEZADO)</span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        {KEY_TIMES.map(k => (
+                          <div key={k.key}>
+                            <label htmlFor={`kt-${k.key}`} className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">{k.label}</label>
+                            <input id={`kt-${k.key}`} type="time" value={cellClock(formDraft[k.key]) || ''} onChange={(e) => setFormDraft({ ...formDraft, [k.key]: e.target.value })} className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none" />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label htmlFor="f-productora" className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">Productora</label>
+                          <input id="f-productora" type="text" value={formDraft.productora || ''} onChange={(e) => setFormDraft({ ...formDraft, productora: e.target.value })} placeholder="Nombre de la productora" className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none" />
+                        </div>
+                        <div>
+                          <label htmlFor="f-weather" className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">Clima</label>
+                          <input id="f-weather" type="text" value={formDraft.weather || ''} onChange={(e) => setFormDraft({ ...formDraft, weather: e.target.value })} placeholder="22° mixto" className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none" />
+                        </div>
+                        <div>
+                          <label htmlFor="f-hospital" className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">Hospital / emergencias</label>
+                          <input id="f-hospital" type="text" value={formDraft.hospital || ''} onChange={(e) => setFormDraft({ ...formDraft, hospital: e.target.value })} placeholder="Nombre y dirección (abre Maps)" className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-bold text-[#0d0d0e] focus:outline-none" />
+                        </div>
+                      </div>
+                    </div>
+
                     <div>
                       <label className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">
                         NOTAS GENERALES PARA EL CREW
@@ -2606,6 +3825,18 @@
                       />
                     </div>
 
+                    <div>
+                      <label htmlFor="f-deptnotes" className="block font-mono text-[10px] font-black uppercase tracking-widest text-zinc-600 mb-1">NOTAS POR DEPARTAMENTO (UNA POR LÍNEA: "ARTE: …")</label>
+                      <textarea
+                        id="f-deptnotes"
+                        rows={3}
+                        value={formDraft.deptNotes || ''}
+                        onChange={(e) => setFormDraft({ ...formDraft, deptNotes: e.target.value })}
+                        placeholder={'Arte: 3 periódicos impresos por si se doblan\nCámara: Sofía en vertical 9:16\nSonido: audio limpio en estudios'}
+                        className="w-full min-w-0 bg-transparent border-b-2 border-[#0d0d0e] focus:border-[#ff4d1a] py-2 text-sm font-semibold text-[#0d0d0e] focus:outline-none resize-y whitespace-pre-wrap break-words"
+                      />
+                    </div>
+
                     <div className="pt-2">
                       <button
                         type="submit"
@@ -2614,6 +3845,7 @@
                         GUARDAR LLAMADO EN VIVO
                       </button>
                     </div>
+                    </fieldset>
                   </form>
                 </div>
               )}
